@@ -2,4 +2,6 @@
 __pycache__/
 *.pyc
 .env
-data/sample/*.json
+data/output.csv
+data/output.json
+.pytest_cache/

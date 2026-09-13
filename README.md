@@ -1,99 +1,294 @@
-# Python Dynamic Data Extraction
+# Python Dynamic Web Data Extraction
 
-Reliable extraction of data from modern, JavaScript-rendered websites turned into clean, structured CSV or JSON output.
+A reusable Playwright-based extraction engine for JavaScript-rendered websites — built to be pointed at different sites without rewriting the core extraction logic.
 
-## The Problem
+## What Problem Does This Solve?
 
-A lot of useful web data isn't sitting in plain HTML anymore. Modern sites load content dynamically after scrolling, after a button click, after an API call finishes in the background. A basic scraper that just fetches the raw HTML gets nothing useful back.
+Many modern websites render their real content with JavaScript after the page loads.
 
-This project demonstrates a reliable way to handle that: render the page properly, wait for the real content to load, then extract and validate it.
+A basic `requests` + BeautifulSoup scraper may therefore see only an empty HTML shell instead of the actual data.
 
-## Who This Is For
+This project uses a real browser through Playwright to:
 
-Anyone who needs structured data from a website that:
-- Loads content via JavaScript after the initial page load
-- Uses pagination or infinite scroll
-- Needs the result as clean, ready-to-use CSV or JSON not raw HTML
+- Render JavaScript-heavy pages
+- Wait for content to load
+- Extract structured records
+- Validate extracted data
+- Handle pagination
+- Resolve relative URLs correctly
+- Save clean CSV and JSON output
+- Log failures instead of silently losing data
+
+The goal is to make web data extraction more reliable and reusable.
+
+## Who Is This Useful For?
+
+This project is useful for:
+
+- Businesses whose old `requests`-based scraper stopped working after a site redesign
+- Anyone extracting structured data from JavaScript-rendered websites
+- Projects involving pagination or client-side rendering
+- Teams that need validated CSV or JSON data instead of raw HTML
+- Automation workflows that need repeatable web data extraction
+
+## Demo Target
+
+This repository is configured against:
+
+https://quotes.toscrape.com/js/
+
+This is a public website built specifically for scraping practice.
+
+The demo does not require:
+
+- Login credentials
+- Personal data
+- Authentication bypass
+- CAPTCHA bypass
+
+### Important
+
+**The demo target is not the product.**
+
+The actual reusable component is:
+
+`src/extractor.py`
+
+It contains the `DynamicExtractor` class.
+
+The extractor accepts configuration such as:
+
+- Target URL
+- Item selector
+- Field selectors
+- Pagination selector
+
+This means the extraction logic can be reused for another compatible website by changing configuration rather than rewriting the extraction engine.
 
 ## Features
 
-- **Playwright-based rendering** — handles JavaScript-heavy pages properly, not just static HTML
-- **Pagination handling** — follows multi-page results automatically
-- **Data validation** — checks extracted fields before they're written out, so bad or missing data doesn't silently slip through
-- **Structured output** — clean CSV and JSON, ready to open in Excel or load into another system
-- **Error handling & logging** — failures are logged clearly instead of crashing silently
-- **Retry logic** — handles timeouts and temporary network issues without losing the whole run
+- **Playwright-based rendering** — handles JavaScript-heavy pages properly
+- **Pagination handling** — follows multiple pages automatically
+- **Data validation** — checks extracted fields before accepting records
+- **Structured output** — writes clean CSV and JSON
+- **Error handling** — handles failures without silently crashing
+- **Logging** — records useful information about extraction problems
+- **URL resolution** — uses `urljoin` to correctly handle relative pagination links
+- **Safety limits** — `max_pages` prevents accidental infinite pagination
 
 ## Architecture
 
-Target URL
+```text
+DynamicExtractor(
+    base_url,
+    item_selector,
+    field_selectors,
+    next_selector
+)
+        |
+        v
+Launch browser
+        |
+        v
+Open target page
+        |
+        v
+Wait for items to render
+        |
+        v
+Extract fields
+        |
+        v
+Validate records
+        |
+        +----------------------+
+        |                      |
+      Valid                 Invalid
+        |                      |
+        v                      v
+   Keep record            Log warning
+                              |
+                              v
+                         Skip record
+        |
+        v
+Find next page
+        |
+        v
+Resolve URL using urljoin
+        |
+        v
+Repeat until:
+- no next page
+- max_pages reached
+        |
+        v
+Save CSV + JSON
 
-↓
+Installation
 
-Playwright (render page, wait for content)
+Clone the repository:
 
-↓
-
-Extract fields (selectors)
-
-↓
-
-Validate (check required fields, types, duplicates)
-
-↓
-
-Structured output (CSV / JSON)
-
-↓
-
-Log (successes, failures, skipped records)
-
-## Installation
-
-```bash
 git clone https://github.com/CharlesKariuki-001/python-data-extraction.git
 cd python-data-extraction
+
+Create a virtual environment:
+
 python -m venv .venv
-source .venv/bin/activate      # Windows: .venv\Scripts\activate
+
+Windows PowerShell:
+
+.venv\Scripts\activate
+
+Install dependencies:
+
 pip install -r requirements.txt
-playwright install
-```
 
-## Usage
+Install the Playwright browser:
 
-```bash
-python src/main.py --url "https://example.com/products" --output data/output.csv
-```
+playwright install chromium
+Running the Extractor
 
-Example output (`data/output.csv`):
-name,price,availability
-Product A,$19.99,In Stock
-Product B,$24.50,Out of Stock
+Run:
 
-## Testing
+python -m src.main
 
-```bash
-pytest
-```
+The generated data is written to:
 
-Tests cover: selector reliability, handling of missing fields, empty-result pages, and malformed HTML not just the "happy path" where everything works perfectly.
+data/output.csv
+data/output.json
 
-## Limitations
+Generated output files are intentionally ignored by Git so that temporary extraction results are not committed to the repository.
 
-- Built and tested against publicly accessible pages. It does not attempt to bypass logins, CAPTCHAs, or any access control see the Responsible Use note below.
-- Site structures change over time; selectors may need updating if a target site redesigns its layout.
-- Rate limiting and request pacing should be configured appropriately for the target site's terms.
+Testing
 
-## Responsible Use
+Run the fast unit tests:
 
-This project extracts data only from public or explicitly authorized sources. It is **not** designed or intended to bypass authentication, CAPTCHAs, paywalls, or any other access control. For real client work, I always confirm the client has the right to request the data before starting.
+pytest -v -m "not integration"
 
-## What I Learned
+These tests cover important extraction and validation behaviour without requiring a live browser.
 
-Building this reinforced that the hard part of scraping usually isn't "get the HTML"  it's handling the messy reality: pages that load slowly, elements that shift, and data that needs validating before you can trust it.
+To run the complete test suite, including the live end-to-end extraction test:
 
-## Need This Built for Your Workflow?
+pytest -v
 
-If you have a website you need structured, reliable data from get in touch. I scope the job first (confirm the fields, check the site structure), then give a fixed price and delivery timeline.
+Make sure Chromium has been installed first:
 
-📬 [LinkedIn](https://ke.linkedin.com/in/charles-mburu-838965382) · [X](https://x.com/KariukiBuilds__)
+playwright install chromium
+Error Handling
+
+The extractor is designed to fail safely.
+
+Empty page
+
+If a page does not render any expected items within the configured timeout, the extractor logs a warning instead of crashing the entire run.
+
+Missing fields
+
+If a record is missing a required field, that record is logged and skipped instead of being silently saved as incomplete data.
+
+Pagination safety
+
+The max_pages setting provides a hard limit so that pagination cannot continue indefinitely because of a website or selector problem.
+
+URL handling
+
+Pagination URLs are resolved with Python's urljoin rather than manually concatenating strings.
+
+This prevents subtle failures when a website uses different relative or absolute URL formats.
+
+Data Validation
+
+Before records are accepted, the extractor checks that the configured fields exist and contain usable values.
+
+This helps prevent incomplete or malformed records from reaching the final CSV or JSON output.
+
+Limitations
+Selectors are specific to the demo target and must be identified when adapting the extractor to another website.
+Website structures can change, which may require selector updates.
+This demo does not include proxy rotation.
+Production deployments may require rate limiting and request pacing depending on the target site's requirements and terms.
+The extractor is intended for public or explicitly authorized sources.
+Responsible Use
+
+This project is intended for responsible data extraction.
+
+It should not be used to:
+
+Bypass authentication
+Bypass CAPTCHAs
+Bypass paywalls
+Circumvent access controls
+Extract data without appropriate authorization
+
+For real client work, I confirm that the client has the right to request and use the data before starting the extraction job.
+
+I also respect the target website's terms, technical restrictions, and appropriate request rates.
+
+What I Learned
+
+Building this project reinforced an important lesson:
+
+Reliable scraping is not simply about getting HTML.
+
+The difficult part is handling the real-world behaviour of websites:
+
+JavaScript rendering
+Slow page loads
+Missing elements
+Changing selectors
+Pagination
+Relative URLs
+Invalid records
+Temporary failures
+
+One particularly useful lesson was learning why URL handling matters.
+
+A hardcoded domain or manually concatenated URL can appear to work until a site's relative-link format changes.
+
+Using urljoin provides a much more reliable way of resolving pagination URLs.
+
+Project Structure
+python-data-extraction/
+│
+├── data/
+│   └── .gitkeep
+│
+├── src/
+│   ├── __init__.py
+│   ├── extractor.py
+│   └── main.py
+│
+├── tests/
+│   ├── __init__.py
+│   └── test_extractor.py
+│
+├── .env.example
+├── .gitignore
+├── pytest.ini
+├── requirements.txt
+└── README.md
+Client Workflow
+
+For a real extraction project, the workflow is:
+
+1. Confirm target website
+        ↓
+2. Confirm authorization
+        ↓
+3. Identify required fields
+        ↓
+4. Inspect website structure
+        ↓
+5. Configure extraction
+        ↓
+6. Test extraction
+        ↓
+7. Validate output
+        ↓
+8. Deliver structured data
+Need Data Extracted From a Specific Website?
+
+Send me the target URL and the fields you need.
+
+I'll first confirm the page structure and extraction requirements, then define the scope, price, and delivery timeline.
