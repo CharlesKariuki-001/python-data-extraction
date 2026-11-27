@@ -5,3 +5,4 @@ __pycache__/
 data/output.csv
 data/output.json
 .pytest_cache/
+venv/
