@@ -1,0 +1,13 @@
+# Example site config for the public demo target quotes.toscrape.com/js/
+# Copy this file for each new client site and change the values below -
+# no Python code needs to change.
+
+name: quotes-demo
+base_url: "https://quotes.toscrape.com/js/"
+item_selector: ".quote"
+field_selectors:
+  text: ".text"
+  author: ".author"
+next_selector: "li.next a"
+max_pages: 3
+wait_selector: ".quote"
