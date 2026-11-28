@@ -1,0 +1,32 @@
+# TEMPLATE: copy this file for a new client, then replace the selectors.
+# It is not a real website, so running it as-is will find nothing.
+#
+# Tracking turns the tool from a one-off scraper into a monitor: every run
+# it compares what it sees with what it remembers and reports what is new,
+# what changed, and what disappeared.
+
+# The history in the database is filed under this name. Renaming it later
+# starts a NEW, empty history. The old one is not lost, just no longer used.
+name: example-shop
+
+base_url: "https://example.com/products"
+item_selector: ".product"
+field_selectors:
+  name: ".product-title"
+  price: ".product-price"
+  availability: ".stock-status"
+next_selector: "a.next-page"
+max_pages: 10
+
+# Only these fields must have a value. A product with no stock badge is
+# still kept (its availability is recorded as empty). Leave this line out
+# and EVERY field is required.
+required_fields: [name, price]
+
+tracking:
+  key_fields: [name]                       # what makes an item "the same item" next run
+  watch_fields: [price, availability]      # report when these change (default: every non-key field)
+  price_fields: [price]                    # numeric prices: reports the % change
+  min_price_change_percent: 1              # ignore price moves smaller than 1%
+  max_removed_percent: 50                  # if more than 50% vanish at once, hold the removals back
+  database: data/example-shop.db           # the robot's notebook

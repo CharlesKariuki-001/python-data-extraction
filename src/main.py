@@ -4,34 +4,48 @@ CLI entry point: run an extraction job from a YAML config file.
 Usage:
     python -m src.main --config configs/quotes_demo.yaml --output data/quotes.json
 
+If the config has a `tracking:` block, every run is also compared with
+the robot's notebook (a small SQLite file) and a change report is
+printed: what is new, what changed, what disappeared.
+
+    python -m src.main --config configs/example_price_tracking.yaml \\
+        --changes-output data/changes.json
+
 Onboarding a new client site means writing a new YAML file in configs/
 and pointing --config at it. No code changes needed.
 
 Exit codes (so schedulers and scripts can react):
-    0  finished, every page scraped
+    0  finished, every page scraped, nothing suspicious
     1  the config file is missing or invalid
     2  aborted: a page failed and the config says on_page_failure: abort
     3  partial: some pages failed; the results that were scraped are saved
+    4  suspicious: most items vanished at once; removals were held back
+    5  the tracking notebook (database) could not be used
 """
 from __future__ import annotations
 
 import argparse
 import json
 import logging
+import sqlite3
 import sys
 from pathlib import Path
 
 from src.cleaner import clean_records
 from src.config import load_config
 from src.extractor import DynamicExtractor, ExtractionError
+from src.monitor import apply_run, changes_to_dict, format_report
+from src.store import Store, StoreError
 
 EXIT_OK = 0
 EXIT_CONFIG_ERROR = 1
 EXIT_ABORTED = 2
 EXIT_PARTIAL = 3
+EXIT_SUSPICIOUS = 4
+EXIT_STORE_ERROR = 5
 
 
-def save_json(records: list, output: str) -> Path:
+def save_json(records, output: str) -> Path:
     output_path = Path(output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with open(output_path, "w", encoding="utf-8") as f:
@@ -45,6 +59,10 @@ def main(argv=None) -> int:
     parser.add_argument("--output", default="data/output.json", help="Where to write the JSON results")
     parser.add_argument("--price-fields", nargs="*", default=[], help="Field names to parse as prices")
     parser.add_argument("--dedupe-keys", nargs="*", default=[], help="Field names that make a record unique")
+    parser.add_argument("--changes-output", default=None,
+                        help="Also write this run's changes to a JSON file (tracking only)")
+    parser.add_argument("--no-track", action="store_true",
+                        help="Scrape only: do not compare with or update the notebook")
     args = parser.parse_args(argv)
 
     logging.basicConfig(
@@ -58,6 +76,8 @@ def main(argv=None) -> int:
     except Exception as e:
         print(f"Config error: {e}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
+
+    tracking = None if args.no_track else site_config.to_tracking_settings()
 
     extractor = DynamicExtractor(site_config.to_extractor_config())
 
@@ -73,9 +93,11 @@ def main(argv=None) -> int:
     report = extractor.last_run
     print(f"Got {len(raw_records)} raw records from {report.pages_scraped} page(s).")
 
+    # Prices named in the tracking block are parsed automatically.
+    price_fields = args.price_fields or (list(tracking.price_fields) if tracking else [])
     cleaned = clean_records(
         raw_records,
-        price_fields=args.price_fields,
+        price_fields=price_fields,
         dedupe_keys=args.dedupe_keys or None,
     )
     print(f"{len(cleaned)} records after cleaning.")
@@ -83,12 +105,32 @@ def main(argv=None) -> int:
     output_path = save_json(cleaned, args.output)
     print(f"Saved to {output_path}")
 
+    suspicious = False
+    if tracking is not None:
+        try:
+            with Store(tracking.database) as store:
+                outcome = apply_run(store, tracking, cleaned, report)
+        except (StoreError, sqlite3.Error) as e:
+            print(f"Tracking error: {e}", file=sys.stderr)
+            print("The scraped data was saved, but the notebook was not updated.", file=sys.stderr)
+            return EXIT_STORE_ERROR
+
+        print()
+        print(format_report(outcome, tracking))
+        print()
+        if args.changes_output:
+            changes_path = save_json(changes_to_dict(outcome, tracking), args.changes_output)
+            print(f"Changes saved to {changes_path}")
+        suspicious = outcome.suspicious
+
     if not report.complete:
         print(f"WARNING: PARTIAL RESULTS. Gave up on {len(report.failed_urls)} page(s):",
               file=sys.stderr)
         for url in report.failed_urls:
             print(f"  - {url}", file=sys.stderr)
         return EXIT_PARTIAL
+    if suspicious:
+        return EXIT_SUSPICIOUS
     return EXIT_OK
 
 

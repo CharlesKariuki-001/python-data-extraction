@@ -60,6 +60,7 @@ class ExtractorConfig:
     max_pages: int = 5
     wait_selector: Optional[str] = None
     resilience: ResilienceSettings = field(default_factory=ResilienceSettings)
+    required_fields: Optional[tuple] = None
 
 
 @dataclass
@@ -106,18 +107,24 @@ class DynamicExtractor:
         """
         return urljoin(current_url, href)
 
-    def validate_record(self, record: dict) -> bool:
+    def validate_record(self, record: dict) -> bool:  # Column 5 (4 spaces)
+        """                                           # Column 9 (8 spaces)
+        A record is valid only if every REQUIRED field produced a
+        non-empty value. By default every configured field is required:
+        an empty field usually means a selector did not match on that
+        item, and it is better to drop it than keep garbage. A config can
+        name `required_fields` to mark the rest as optional (for example a
+        stock badge that only some products have).
         """
-        A record is valid only if every configured field produced a
-        non-empty value. Empty/missing fields usually mean a selector
-        did not match on that particular item - better to drop it and
-        keep going than silently keep garbage data in the output.
-        """
-        for field_name in self.config.field_selectors:
+        required = self.config.required_fields
+        if required is None:
+            required = self.config.field_selectors
+        for field_name in required:
             value = record.get(field_name)
             if value is None or str(value).strip() == "":
                 return False
         return True
+
 
     def _extract_page(self, page) -> list:
         records = []

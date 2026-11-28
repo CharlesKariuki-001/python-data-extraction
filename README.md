@@ -1,145 +1,125 @@
 # python-data-extraction
 
-A config-driven web data extraction engine, built to survive real websites.
+A config-driven web data extraction and **change-monitoring** tool. Instead of writing a new scraper for every client site, you write a small YAML file describing the site. The same engine scrapes it, cleans the data, remembers what it saw, and reports what changed since last time: new items, price drops, items that sold out or came back.
 
-Instead of writing a new scraper for every client site, you describe the site
-in a small YAML file and the same engine runs it. It validates the config
-before touching the network, retries pages that fail, keeps partial results
-when a page will not load, and tells you exactly what happened.
+The monitoring is what makes it useful as a recurring service: a one-off scrape is a one-time job, but "tell me when a competitor changes a price" is something a client pays for every month.
 
-## Why this exists
+## What it does
 
-Most scrapers are hardcoded to one site and crash on the first network
-hiccup, losing everything scraped so far. This one separates **how to scrape**
-(the engine, which never changes) from **what to scrape** (a YAML file per
-site), and treats failure as a normal event to handle, not an exception to
-hope away.
-
-## Features
-
-- **Config-driven.** New site = new YAML file. No Python changes.
-- **Validated up front.** Bad URLs, empty selectors, out-of-range numbers, and
-  misspelled keys all fail at startup with a clear message.
-- **Retries with exponential backoff and jitter.** A dropped connection on
-  page 7 does not cost you pages 1 to 6.
-- **Fresh tab per attempt.** A failed load can leave a browser tab mid-switch
-  to its error page; a retry in that same tab collides with it. Each attempt
-  gets a clean tab. (Found by testing against a real browser.)
-- **Partial results are kept.** If a page never loads, `skip` mode saves what
-  was scraped and reports it; `abort` mode raises an error that carries the
-  partial results.
-- **Faster pages.** Images, fonts, and media are skipped. Scripts and data
-  requests are never blocked, so JavaScript-rendered sites still work.
-- **Data cleaning.** Whitespace normalised, messy prices (`"KES 1,200.00"`)
-  parsed to numbers, duplicates removed.
-- **Scheduler-friendly exit codes** and a `RunReport` of pages, records,
-  drops, blocked requests, and failed URLs.
+1. **Scrapes JavaScript-rendered sites** with a real browser (Playwright), following "next page" links.
+2. **Survives bad networks.** Retries with exponential backoff and jitter, a fresh tab per attempt, timeouts, and a polite delay between pages. Images, fonts and media are blocked for speed (scripts are never blocked, so JS sites keep working).
+3. **Cleans the data.** Collapses whitespace, parses messy prices (`"KES 1,200.00"` becomes `1200.0`), removes duplicates.
+4. **Remembers and compares.** Every run is compared with a small SQLite notebook, and the tool reports what is **new**, **changed** (with the old value, new value, and price % change), **removed**, or **returned**.
+5. **Protects the client's trust.** See "Safety rules" below.
 
 ## Quick start
 
 ```bash
-git clone https://github.com/CharlesKariuki-001/python-data-extraction.git
-cd python-data-extraction
-python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 playwright install chromium
 
+# plain scrape
 python -m src.main --config configs/quotes_demo.yaml --output data/quotes.json
+
+# monitoring: run it repeatedly and read the change report
+python -m src.main --config configs/example_price_tracking.yaml --changes-output data/changes.json
 ```
 
-## Describing a site
+## A client config
 
 ```yaml
-name: quotes-demo
-base_url: "https://quotes.toscrape.com/js/"
-item_selector: ".quote"            # one repeated item on the page
-field_selectors:                   # where each field lives inside an item
-  text: ".text"
-  author: ".author"
-next_selector: "li.next a"         # the "next page" link (optional)
-max_pages: 3
-wait_selector: ".quote"            # wait for this before reading (optional)
+name: example-shop                    # history is filed under this name
+base_url: "https://example.com/products"
+item_selector: ".product"
+field_selectors:
+  name: ".product-title"
+  price: ".product-price"
+  availability: ".stock-status"
+next_selector: "a.next-page"
+max_pages: 10
+required_fields: [name, price]        # availability is optional
 
-resilience:                        # optional: every value has a safe default
-  max_attempts: 3                  # tries per page before giving up
-  retry_base_delay: 1.0            # seconds; doubles after each failure
-  navigation_timeout_ms: 30000     # per-page load limit
-  page_delay_seconds: 1.0          # polite pause between pages
-  block_resources: true            # skip images/fonts/media
-  blocked_resource_types: [image, font, media]
-  on_page_failure: skip            # skip = keep partial results, abort = raise
+tracking:
+  key_fields: [name]                  # what makes an item "the same item" next run
+  watch_fields: [price, availability] # report changes in these
+  price_fields: [price]               # also report the % change
+  min_price_change_percent: 1         # ignore moves smaller than 1%
+  max_removed_percent: 50             # more vanishing than this = suspicious run
+  database: data/example-shop.db
 ```
+
+Onboarding a new client site means writing a new YAML file. No code changes. Unknown or misspelled settings are rejected with a clear message rather than silently ignored.
+
+## Example change report
+
+```
+Tracking report for 'e2e-shop' (run 2)
+  Summary: 1 new, 2 changed, 1 removed, 0 returned
+  NEW (1)
+    + Wall Clock   [price: $20.00]
+  CHANGED (2)
+    ~ Blue Kettle
+        price: $100.00 -> $84.00 (-16.00%)
+    ~ Red Mug
+        stock: (empty) -> Low
+  REMOVED (1)
+    - Desk Lamp
+```
+
+## Safety rules (why a client can trust the reports)
+
+- **First run is a baseline.** It remembers everything but reports no changes, so you never get a flood of "500 new items".
+- **An incomplete run never reports removals.** If a page failed to load, items on it were not seen, which does not mean they are gone.
+- **A suspicious run never reports removals.** If the site suddenly shows nothing, or most items vanish at once (more than `max_removed_percent`), a broken selector or a block is far more likely than a real sell-out. Removals are held back and the run exits with code 4. Nothing is lost: the next normal run reports any real removals.
+- **Saving is all-or-nothing.** A crash half-way leaves the notebook exactly as it was.
+- **Typos fail loudly.** A misspelled field name in `tracking:` is rejected with a list of the real fields.
 
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
-| 0 | Finished, every page scraped |
-| 1 | Config file missing or invalid |
-| 2 | Aborted: a page failed and `on_page_failure: abort`. Nothing saved. |
-| 3 | Partial: some pages failed. The records scraped are saved. |
-
-## How a run looks
-
-An example run against a local test site where the server drops the first
-connection to page 2 on purpose:
-
-```
-Page 1 (http://127.0.0.1:44943/p1): kept 2 record(s), dropped 0
-Attempt 1/3 failed (Error: Page.goto: net::ERR_EMPTY_RESPONSE ...). Retrying in 0.3s
-Page 2 (http://127.0.0.1:44943/p2): kept 1 record(s), dropped 0
-Page 3 (http://127.0.0.1:44943/p3): kept 1 record(s), dropped 0
-Run finished: 3 page(s), 4 record(s) kept, 0 dropped, 3 request(s) blocked, 0 page(s) failed
-```
-
-Nothing was lost despite the failure, and the log says exactly what happened.
-
-## Responsible use
-
-- The scraper identifies itself with an honest user agent
-  (`PythonDataExtraction/1.0`, with a link to this repo). It does not
-  disguise itself as a person or try to evade bot detection.
-- It pauses between pages and skips heavy resources to reduce load on the site.
-- It is meant for **public pages you are allowed to collect**.
-- It does **not** read `robots.txt` yet. Checking a site's terms and
-  `robots.txt` before running a job is your responsibility.
+| 0 | Complete run, nothing suspicious |
+| 1 | Config missing or invalid |
+| 2 | Aborted (`on_page_failure: abort`) |
+| 3 | Partial: some pages failed; no removals reported |
+| 4 | Suspicious: removals held back |
+| 5 | The notebook (database) could not be used; scraped data is still saved |
 
 ## Tests
 
 ```bash
-pytest -v -m "not integration"   # fast and offline: 72 tests
-pytest -v -m integration         # real Chromium: 8 tests
+pytest -v -m "not integration"   # 202 fast offline tests, no browser or internet
+pytest -v -m integration         # 12 real-browser tests (11 use a local test shop; 1 uses the live demo site)
 ```
 
-The offline suite covers the retry engine, config validation, the cleaner,
-resource blocking, and the full `run()` loop against a fake browser (retries,
-skip and abort modes, polite delays, loop protection, dropped records).
+The integration tests run the real CLI against a small shop website on your own computer whose contents change between runs. They cover a price drop, a removed and returned item, a page that shows nothing, and a page that stops loading.
 
-The integration tests drive a real browser against a small web server that
-runs on your own machine, and can drop connections on purpose. They prove
-that images are never downloaded while JavaScript still runs, that a dropped
-connection is retried and recovered with nothing lost, and that a page that
-never loads yields partial results (skip) or a raised error (abort). One more
-test hits the live demo site and needs internet.
+## How it is built
 
-## Project layout
+| File | Job |
+|---|---|
+| `src/extractor.py` | The scraping engine: pagination, retries, optional fields |
+| `src/browser.py` | Browser setup: honest user agent, resource blocking |
+| `src/retry.py` | Retry with exponential backoff and jitter |
+| `src/config.py` | Validates the YAML (Pydantic) |
+| `src/cleaner.py` | Text cleaning, price parsing, de-duplication |
+| `src/tracking.py` | What counts as "the same item" |
+| `src/store.py` | The SQLite notebook (transactions, WAL, schema versioning) |
+| `src/changes.py` | Compares today with the notebook (pure logic) |
+| `src/monitor.py` | Runs a tracked run, the safety guard, the report |
+| `src/main.py` | The command-line tool |
 
-```
-src/
-  extractor.py   engine: pagination, retries, skip/abort, RunReport
-  browser.py     browser context: honest user agent, timeouts, resource blocking
-  retry.py       exponential backoff with jitter
-  config.py      YAML loading and strict validation
-  cleaner.py     text cleaning, price parsing, deduplication
-  main.py        command-line entry point and exit codes
-configs/         one YAML file per target site
-tests/           offline and integration tests
-```
+## Known limits
+
+- **A renamed product looks like one removal plus one new item.** Identity comes from `key_fields`; nothing can know a rename is the same product. Pick a stable key (such as a SKU) when the site has one.
+- Prices are compared as numbers, so a currency change with the same number is not detected.
+- No login support, no CAPTCHA solving, no anti-bot evasion, by design. It identifies itself honestly and does not read `robots.txt`, so only point it at sites you have the right to monitor.
+- If a page fails, `on_page_failure: skip` stops at that page; it cannot skip over it and continue.
 
 ## Roadmap
 
-- [x] **Phase 0-1:** extraction engine, YAML config, validation, cleaning
-- [x] **Phase 2:** resilient browser core (retries, blocking, skip/abort, logging)
-- [ ] **Phase 3:** change detection with SQLite (new items, price drops, removals)
-- [ ] **Phase 4:** Excel/CSV/JSON export and webhook alerts
-- [ ] **Phase 5:** unified CLI and scheduled runs
+- [x] Phase 1: extraction engine, YAML config, cleaning
+- [x] Phase 2: resilient browser core
+- [x] Phase 3: change detection with SQLite
+- [ ] Phase 4: Excel/CSV/JSON export and webhook alerts
+- [ ] Phase 5: unified CLI, scheduled runs (GitHub Actions), case study

@@ -60,3 +60,24 @@ def test_resolve_next_url_already_absolute():
         "https://quotes.toscrape.com/js/", "https://other-site.com/page/2/"
     )
     assert result == "https://other-site.com/page/2/"
+
+
+# ---------- Phase 3, step 4: optional fields ----------
+
+def test_optional_fields_may_be_missing_when_required_fields_is_set():
+    config = ExtractorConfig(
+        name="t", base_url="https://x.test", item_selector=".i",
+        field_selectors={"name": ".n", "stock": ".s"},
+        required_fields=("name",),
+    )
+    extractor = DynamicExtractor(config)
+    assert extractor.validate_record({"name": "Kettle", "stock": None}) is True
+    assert extractor.validate_record({"name": "", "stock": "In stock"}) is False
+
+
+def test_without_required_fields_every_field_is_still_required():
+    config = ExtractorConfig(
+        name="t", base_url="https://x.test", item_selector=".i",
+        field_selectors={"name": ".n", "stock": ".s"},
+    )
+    assert DynamicExtractor(config).validate_record({"name": "Kettle", "stock": None}) is False

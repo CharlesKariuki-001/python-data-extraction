@@ -6,3 +6,6 @@ data/output.csv
 data/output.json
 .pytest_cache/
 venv/
+*.db-wal
+*.db-shm
+data/*.db*
