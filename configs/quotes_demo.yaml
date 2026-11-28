@@ -1,13 +1,35 @@
-# Example site config for the public demo target quotes.toscrape.com/js/
-# Copy this file for each new client site and change the values below -
-# no Python code needs to change.
+# One site = one file. Copy this, change the values, do not change Python.
+# Target: the JavaScript demo at quotes.toscrape.com/js/
+# The quotes are painted by a script, so this needs Playwright plus wait_selector.
 
 name: quotes-demo
 base_url: "https://quotes.toscrape.com/js/"
+
+# Each quote card.
 item_selector: ".quote"
+
+# One field per line. The name on the left becomes the JSON key.
 field_selectors:
   text: ".text"
   author: ".author"
+
+# Link inside the Next button. Omit this line for a single page.
 next_selector: "li.next a"
+
+# Stop after this many pages, even if Next still exists.
 max_pages: 3
+
+# Do not read the page until this element is on screen.
 wait_selector: ".quote"
+
+
+# Optional: how tough the engine is on slow/flaky sites.
+# Leave this whole block out to use safe defaults.
+resilience:
+  max_attempts: 3            # tries per page before giving up on it
+  retry_base_delay: 1.0      # seconds; doubles after each failure
+  navigation_timeout_ms: 30000
+  page_delay_seconds: 1.0    # polite pause between pages
+  block_resources: true      # skip images/fonts/media for speed
+  blocked_resource_types: [image, font, media]
+  on_page_failure: skip      # skip = keep going, abort = stop the job

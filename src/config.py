@@ -10,16 +10,61 @@ startup with a clear message instead of crashing mid-scrape.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional
+from typing import List, Literal, Optional
 
 import yaml
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from src.extractor import ExtractorConfig
+from src.extractor import ExtractorConfig, ResilienceSettings
+
+# Only resource types that are safe to skip. Blocking "script", "xhr" or
+# "fetch" would break JavaScript-rendered sites, so we refuse those.
+BLOCKABLE_RESOURCE_TYPES = {"image", "media", "font", "stylesheet"}
+
+
+class ResilienceModel(BaseModel):
+    """The optional `resilience:` block in a site's YAML config."""
+    # forbid = a typo like `max_attemps` is an error, not silently ignored
+    model_config = ConfigDict(extra="forbid")
+
+    max_attempts: int = Field(default=3, ge=1, le=10)
+    retry_base_delay: float = Field(default=1.0, ge=0, le=60)
+    navigation_timeout_ms: int = Field(default=30000, ge=1000, le=120000)
+    page_delay_seconds: float = Field(default=1.0, ge=0, le=60)
+    block_resources: bool = True
+    blocked_resource_types: List[str] = ["image", "font", "media"]
+    user_agent: Optional[str] = None
+    on_page_failure: Literal["skip", "abort"] = "skip"
+
+    @field_validator("blocked_resource_types")
+    @classmethod
+    def only_safe_types(cls, v: list) -> list:
+        bad = [t for t in v if t not in BLOCKABLE_RESOURCE_TYPES]
+        if bad:
+            raise ValueError(
+                f"Cannot block {bad}. Allowed: {sorted(BLOCKABLE_RESOURCE_TYPES)}. "
+                "Blocking scripts or data requests would break JavaScript sites."
+            )
+        return v
+
+    def to_settings(self) -> ResilienceSettings:
+        return ResilienceSettings(
+            max_attempts=self.max_attempts,
+            retry_base_delay=self.retry_base_delay,
+            navigation_timeout_ms=self.navigation_timeout_ms,
+            page_delay_seconds=self.page_delay_seconds,
+            block_resources=self.block_resources,
+            blocked_resource_types=tuple(self.blocked_resource_types),
+            user_agent=self.user_agent,
+            on_page_failure=self.on_page_failure,
+        )
 
 
 class SiteConfigModel(BaseModel):
     """Schema and validation rules for a site's YAML config."""
+    # forbid = an unknown or misspelled key is an error, never silently ignored
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(..., min_length=1)
     base_url: str
     item_selector: str = Field(..., min_length=1)
@@ -27,6 +72,7 @@ class SiteConfigModel(BaseModel):
     next_selector: Optional[str] = None
     max_pages: int = Field(default=5, ge=1, le=100)
     wait_selector: Optional[str] = None
+    resilience: ResilienceModel = Field(default_factory=ResilienceModel)
 
     @field_validator("base_url")
     @classmethod
@@ -51,6 +97,7 @@ class SiteConfigModel(BaseModel):
             next_selector=self.next_selector,
             max_pages=self.max_pages,
             wait_selector=self.wait_selector,
+            resilience=self.resilience.to_settings(),
         )
 
 

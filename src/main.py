@@ -6,40 +6,72 @@ Usage:
 
 Onboarding a new client site means writing a new YAML file in configs/
 and pointing --config at it. No code changes needed.
+
+Exit codes (so schedulers and scripts can react):
+    0  finished, every page scraped
+    1  the config file is missing or invalid
+    2  aborted: a page failed and the config says on_page_failure: abort
+    3  partial: some pages failed; the results that were scraped are saved
 """
 from __future__ import annotations
 
 import argparse
 import json
+import logging
 import sys
 from pathlib import Path
 
-from src.config import load_config
 from src.cleaner import clean_records
+from src.config import load_config
+from src.extractor import DynamicExtractor, ExtractionError
+
+EXIT_OK = 0
+EXIT_CONFIG_ERROR = 1
+EXIT_ABORTED = 2
+EXIT_PARTIAL = 3
 
 
-def main() -> int:
+def save_json(records: list, output: str) -> Path:
+    output_path = Path(output)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(output_path, "w", encoding="utf-8") as f:
+        json.dump(records, f, indent=2, ensure_ascii=False)
+    return output_path
+
+
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Run a config-driven web extraction job.")
     parser.add_argument("--config", required=True, help="Path to the site's YAML config file")
     parser.add_argument("--output", default="data/output.json", help="Where to write the JSON results")
     parser.add_argument("--price-fields", nargs="*", default=[], help="Field names to parse as prices")
     parser.add_argument("--dedupe-keys", nargs="*", default=[], help="Field names that make a record unique")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)-7s %(message)s",
+        datefmt="%H:%M:%S",
+    )
 
     try:
         site_config = load_config(args.config)
     except Exception as e:
         print(f"Config error: {e}", file=sys.stderr)
-        return 1
+        return EXIT_CONFIG_ERROR
 
-    extractor_config = site_config.to_extractor_config()
-
-    from src.extractor import DynamicExtractor
-    extractor = DynamicExtractor(extractor_config)
+    extractor = DynamicExtractor(site_config.to_extractor_config())
 
     print(f"Running extraction for '{site_config.name}'...")
-    raw_records = extractor.run()
-    print(f"Got {len(raw_records)} raw records.")
+    try:
+        raw_records = extractor.run()
+    except ExtractionError as e:
+        print(f"Extraction aborted: {e}", file=sys.stderr)
+        print(f"{len(e.partial_records)} record(s) were scraped before the failure "
+              f"(not saved, because on_page_failure is 'abort').", file=sys.stderr)
+        return EXIT_ABORTED
+
+    report = extractor.last_run
+    print(f"Got {len(raw_records)} raw records from {report.pages_scraped} page(s).")
 
     cleaned = clean_records(
         raw_records,
@@ -48,13 +80,16 @@ def main() -> int:
     )
     print(f"{len(cleaned)} records after cleaning.")
 
-    output_path = Path(args.output)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(output_path, "w", encoding="utf-8") as f:
-        json.dump(cleaned, f, indent=2, ensure_ascii=False)
-
+    output_path = save_json(cleaned, args.output)
     print(f"Saved to {output_path}")
-    return 0
+
+    if not report.complete:
+        print(f"WARNING: PARTIAL RESULTS. Gave up on {len(report.failed_urls)} page(s):",
+              file=sys.stderr)
+        for url in report.failed_urls:
+            print(f"  - {url}", file=sys.stderr)
+        return EXIT_PARTIAL
+    return EXIT_OK
 
 
 if __name__ == "__main__":

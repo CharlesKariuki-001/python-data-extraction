@@ -14,21 +14,29 @@ PRICE_PATTERN = re.compile(r"[\d,]+\.?\d*")
 
 
 def clean_text(value):
-    """Collapse whitespace/newlines into single spaces, strip the ends."""
+    """Collapse whitespace and newlines into single spaces, then strip the ends."""
     if value is None:
         return ""
+    if not isinstance(value, str):
+        return value
     return re.sub(r"\s+", " ", value).strip()
 
 
 def parse_price(value):
     """
-    Extract a numeric price from a messy string like '$19.99',
-    'KES 1,200.00', or '19,99'. Returns None if no number is found -
-    it never guesses a value that was not actually there.
+    Pull the first number out of a messy price string.
+
+    "$19.99" -> 19.99
+    "KES 1,200.00" -> 1200.0
+
+    Commas are removed before the number is read, so they act as
+    thousands separators. "19,99" becomes 1999.0, not 19.99.
+    Returns None when no number is present. It never invents a price.
     """
     if not value:
         return None
-    match = PRICE_PATTERN.search(value.replace(",", ""))
+    text = value if isinstance(value, str) else str(value)
+    match = PRICE_PATTERN.search(text.replace(",", ""))
     if not match:
         return None
     try:
@@ -39,9 +47,8 @@ def parse_price(value):
 
 def clean_record(record, price_fields=None):
     """
-    Clean every text field, and additionally parse any field named in
-    price_fields into a float stored under '<field>_value' (keeping the
-    original string too, since clients often want to see both).
+    Clean every text field. For each name in price_fields, also store
+    a float under "<field>_value". The original string is kept.
     """
     price_fields = price_fields or []
     cleaned = {}
@@ -55,9 +62,8 @@ def clean_record(record, price_fields=None):
 
 def deduplicate(records, key_fields):
     """
-    Remove duplicate records based on the values of key_fields (e.g.
-    ['author', 'text'] for quotes, or ['sku'] for products). Keeps the
-    FIRST occurrence of each unique key.
+    Drop duplicate records using key_fields, for example
+    ["author", "text"] or ["sku"]. The first copy of each key is kept.
     """
     seen = set()
     unique = []
@@ -70,7 +76,7 @@ def deduplicate(records, key_fields):
 
 
 def clean_records(records, price_fields=None, dedupe_keys=None):
-    """Full cleaning pipeline: clean each record, then dedupe if asked."""
+    """Clean each record, then dedupe when key fields were given."""
     cleaned = [clean_record(r, price_fields) for r in records]
     if dedupe_keys:
         cleaned = deduplicate(cleaned, dedupe_keys)
