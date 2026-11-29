@@ -1,16 +1,15 @@
 # python-data-extraction
 
-A config-driven web data extraction and **change-monitoring** tool. Instead of writing a new scraper for every client site, you write a small YAML file describing the site. The same engine scrapes it, cleans the data, remembers what it saw, and reports what changed since last time: new items, price drops, items that sold out or came back.
+A config-driven web monitoring tool. Describe a client's site in a small YAML file and the tool will:
 
-The monitoring is what makes it useful as a recurring service: a one-off scrape is a one-time job, but "tell me when a competitor changes a price" is something a client pays for every month.
+1. **Extract** the data (JavaScript-rendered pages included, with retries and pagination),
+2. **Remember** it in a local SQLite notebook and work out what is **new, changed, removed or back**,
+3. **Export** files a client can open (CSV, JSON, a multi-tab Excel workbook), and
+4. **Alert** the client on Slack, Discord or any webhook when something worth knowing happens.
 
-## What it does
+Onboarding a new client site means writing a YAML file. No Python changes.
 
-1. **Scrapes JavaScript-rendered sites** with a real browser (Playwright), following "next page" links.
-2. **Survives bad networks.** Retries with exponential backoff and jitter, a fresh tab per attempt, timeouts, and a polite delay between pages. Images, fonts and media are blocked for speed (scripts are never blocked, so JS sites keep working).
-3. **Cleans the data.** Collapses whitespace, parses messy prices (`"KES 1,200.00"` becomes `1200.0`), removes duplicates.
-4. **Remembers and compares.** Every run is compared with a small SQLite notebook, and the tool reports what is **new**, **changed** (with the old value, new value, and price % change), **removed**, or **returned**.
-5. **Protects the client's trust.** See "Safety rules" below.
+Built for the service it supports: a **monitoring retainer**. A one-off scrape is worth little; being told the day a competitor drops a price is worth paying for every month.
 
 ## Quick start
 
@@ -18,108 +17,139 @@ The monitoring is what makes it useful as a recurring service: a one-off scrape 
 pip install -r requirements.txt
 playwright install chromium
 
-# plain scrape
-python -m src.main --config configs/quotes_demo.yaml --output data/quotes.json
+# One-off scrape (no tracking block in the config needed)
+python -m src.main --config configs/quotes_demo.yaml --output data/quotes.json \
+    --price-fields price --dedupe-keys author text
 
-# monitoring: run it repeatedly and read the change report
-python -m src.main --config configs/example_price_tracking.yaml --changes-output data/changes.json
+# Monitoring: copy the template, change the selectors, run it on a schedule
+cp configs/example_price_tracking.yaml configs/my-client.yaml
+python -m src.main --config configs/my-client.yaml --no-alerts
 ```
 
-## A client config
+`configs/example_price_tracking.yaml` documents every setting. It points at a made-up shop, so it finds nothing until you replace the selectors.
 
-```yaml
-name: example-shop                    # history is filed under this name
-base_url: "https://example.com/products"
-item_selector: ".product"
-field_selectors:
-  name: ".product-title"
-  price: ".product-price"
-  availability: ".stock-status"
-next_selector: "a.next-page"
-max_pages: 10
-required_fields: [name, price]        # availability is optional
-
-tracking:
-  key_fields: [name]                  # what makes an item "the same item" next run
-  watch_fields: [price, availability] # report changes in these
-  price_fields: [price]               # also report the % change
-  min_price_change_percent: 1         # ignore moves smaller than 1%
-  max_removed_percent: 50             # more vanishing than this = suspicious run
-  database: data/example-shop.db
-```
-
-Onboarding a new client site means writing a new YAML file. No code changes. Unknown or misspelled settings are rejected with a clear message rather than silently ignored.
-
-## Example change report
+## What a run does
 
 ```
-Tracking report for 'e2e-shop' (run 2)
-  Summary: 1 new, 2 changed, 1 removed, 0 returned
-  NEW (1)
-    + Wall Clock   [price: $20.00]
-  CHANGED (2)
-    ~ Blue Kettle
-        price: $100.00 -> $84.00 (-16.00%)
-    ~ Red Mug
-        stock: (empty) -> Low
-  REMOVED (1)
-    - Desk Lamp
+scrape pages -> clean -> save JSON -> compare with notebook -> change report
+             -> export files (CSV / JSON / Excel) -> send alert (if one is worth sending)
 ```
 
-## Safety rules (why a client can trust the reports)
+Every step after the scrape is optional and switched on by a block in the YAML: `tracking:`, `export:`, `alerts:`.
 
-- **First run is a baseline.** It remembers everything but reports no changes, so you never get a flood of "500 new items".
-- **An incomplete run never reports removals.** If a page failed to load, items on it were not seen, which does not mean they are gone.
-- **A suspicious run never reports removals.** If the site suddenly shows nothing, or most items vanish at once (more than `max_removed_percent`), a broken selector or a block is far more likely than a real sell-out. Removals are held back and the run exits with code 4. Nothing is lost: the next normal run reports any real removals.
-- **Saving is all-or-nothing.** A crash half-way leaves the notebook exactly as it was.
-- **Typos fail loudly.** A misspelled field name in `tracking:` is rejected with a list of the real fields.
+### Change detection (`tracking:`)
 
-## Exit codes
+- Items are recognised by `key_fields` (for example the product name).
+- **Baseline first:** the first run only remembers; it reports no changes.
+- Prices are compared as numbers, with an optional `min_price_change_percent` to ignore noise.
+- **It will not cry wolf.** If a page failed to load, nothing is reported as removed. If more than `max_removed_percent` of the items vanish at once (a broken selector, a site redesign), the removals are held back and the run is flagged as suspicious.
+- Each run is written to the notebook in one all-or-nothing transaction.
+
+### Export files (`export:`)
+
+| Format | File | Notes |
+|---|---|---|
+| `csv` | `<site>_items.csv`, `<site>_changes.csv` | Opens correctly in Excel (UTF-8 with BOM) |
+| `json` | `<site>_items.json`, `<site>_changes.json` | For other programs |
+| `xlsx` | `<site>.xlsx` | Tabs: Summary, Items, New, Changed, Removed, Returned. Styled header, filters, real numbers, prints landscape |
+
+Scraped text is untrusted: a product named `=HYPERLINK(...)` can never run as a formula (CSV gets a leading apostrophe; Excel cells are stored as text). Files are written atomically, so a crash never leaves a half-written file. `keep_history: true` keeps one timestamped set per run.
+
+### Alerts (`alerts:`)
+
+- Formats: `slack`, `discord`, `generic` (stable JSON for Zapier, n8n or your own server).
+- `notify_on`: `changes`, `problems` (suspicious or incomplete run), `baseline` (one "monitoring started" message). **A quiet day sends nothing.** The first run is silent unless you ask for `baseline`.
+- The biggest price drop is listed first. Long lists are capped (`max_items`) with "...and N more".
+- **Scraped text cannot ping a channel or plant a link.** A product called `<!channel>` or `@everyone` is neutralised for Slack and Discord, and Discord messages forbid all mentions.
+
+**Secrets never go in the YAML.** `url_env` holds the *name* of an environment variable; the config loader rejects an actual URL.
+
+```bash
+export SHOP_ALERT_WEBHOOK='https://hooks.slack.com/services/...'
+python -m src.main --config configs/my-client.yaml --show-alert    # preview only, sends nothing
+python -m src.main --config configs/my-client.yaml                 # sends for real
+```
+
+How sending stays safe (`src/notifier.py`):
+
+- The URL must be `https` (plain `http` only for localhost, for tests), and is **never printed or logged**.
+- Every send has a timeout. Temporary trouble (timeouts, HTTP 5xx, 429) is retried with growing waits and honours `Retry-After`. Permanent trouble (404, 401, a bad certificate, a redirect) is not retried. Redirects are refused.
+- `generic` webhooks can be **signed** (`secret_env`): HMAC-SHA256 over `<timestamp>.<body>`, sent in `X-Monitor-Signature` and `X-Monitor-Timestamp`.
+- **A failed alert is never lost.** The notebook has already recorded the run, so the same change would never be reported again. Failed alerts are saved in `data/outbox/` and re-sent on the next run, oldest first, a few per run, without hammering a webhook that is still down.
+- A missing or unsafe webhook variable fails **before** scraping starts.
+
+## Command line
+
+| Flag | Meaning |
+|---|---|
+| `--config PATH` | The site's YAML file (required) |
+| `--output PATH` | Where to write the cleaned JSON (default `data/output.json`) |
+| `--changes-output PATH` | Also write this run's changes as JSON |
+| `--show-alert` | Print the alert that would be sent; send nothing |
+| `--no-alerts` | Skip alerts for this run (no webhook needed) |
+| `--no-track` | Scrape only: do not touch the notebook |
+| `--price-fields`, `--dedupe-keys` | Cleaning options for untracked scrapes |
+
+### Exit codes (so schedulers and scripts can react)
 
 | Code | Meaning |
 |---|---|
-| 0 | Complete run, nothing suspicious |
-| 1 | Config missing or invalid |
-| 2 | Aborted (`on_page_failure: abort`) |
-| 3 | Partial: some pages failed; no removals reported |
-| 4 | Suspicious: removals held back |
-| 5 | The notebook (database) could not be used; scraped data is still saved |
+| 0 | Finished: every page scraped, nothing suspicious, everything delivered |
+| 1 | Config file missing or invalid, or the webhook variable is missing or unsafe |
+| 2 | Aborted: a page failed and the config says `on_page_failure: abort` |
+| 3 | Partial: some pages failed; what was scraped is saved |
+| 4 | Suspicious: most items vanished at once; removals held back |
+| 5 | The tracking notebook could not be used |
+| 6 | Export files could not be written (scraped JSON is still saved) |
+| 7 | An alert could not be delivered (it is kept and re-sent next run) |
+
+If several apply, 3 beats 4 beats 6 beats 7; code 5 returns immediately.
+
+## Project layout
+
+```
+src/
+  main.py        command line and the order of a run
+  config.py      YAML schema and validation (Pydantic, unknown keys are errors)
+  extractor.py   Playwright scraping, pagination, record validation
+  browser.py     browser setup, resource blocking
+  retry.py       exponential backoff with jitter
+  cleaner.py     whitespace, prices, de-duplication
+  tracking.py    identity of an item across runs
+  changes.py     pure change detection (new / changed / removed / returned)
+  store.py       SQLite notebook (WAL, transactions, schema versions)
+  monitor.py     one run: suspicious-drop guard, report, transaction
+  exporters.py   CSV / JSON export, formula safety, atomic writes
+  xlsx_export.py the Excel workbook
+  alerts.py      when to alert and what the message says (pure logic)
+  notifier.py    safe delivery: secrets, retries, signing, outbox
+configs/         quotes_demo.yaml, example_price_tracking.yaml (template)
+tests/           see below
+```
 
 ## Tests
 
 ```bash
-pytest -v -m "not integration"   # 202 fast offline tests, no browser or internet
-pytest -v -m integration         # 12 real-browser tests (11 use a local test shop; 1 uses the live demo site)
+pytest -q -m "not integration"     # 426 fast offline tests
+pytest -v -m integration           # 15 tests with a real browser (1 needs internet)
 ```
 
-The integration tests run the real CLI against a small shop website on your own computer whose contents change between runs. They cover a price drop, a removed and returned item, a page that shows nothing, and a page that stops loading.
-
-## How it is built
-
-| File | Job |
-|---|---|
-| `src/extractor.py` | The scraping engine: pagination, retries, optional fields |
-| `src/browser.py` | Browser setup: honest user agent, resource blocking |
-| `src/retry.py` | Retry with exponential backoff and jitter |
-| `src/config.py` | Validates the YAML (Pydantic) |
-| `src/cleaner.py` | Text cleaning, price parsing, de-duplication |
-| `src/tracking.py` | What counts as "the same item" |
-| `src/store.py` | The SQLite notebook (transactions, WAL, schema versioning) |
-| `src/changes.py` | Compares today with the notebook (pure logic) |
-| `src/monitor.py` | Runs a tracked run, the safety guard, the report |
-| `src/main.py` | The command-line tool |
+- Offline tests use a real notebook and a real local fake chat server that can be told to fail (500, 429, 404, redirects, silence). Safety rules were checked by **mutation**: break the rule on purpose and confirm a test fails.
+- The integration tests run the real command line against a shop on your own computer that changes between runs, including hostile product names, a failing webhook that later recovers, and a page that cannot be loaded. 14 of 15 need no internet; `test_live_extraction_against_demo_site` calls the public demo site.
 
 ## Known limits
 
-- **A renamed product looks like one removal plus one new item.** Identity comes from `key_fields`; nothing can know a rename is the same product. Pick a stable key (such as a SKU) when the site has one.
-- Prices are compared as numbers, so a currency change with the same number is not detected.
-- No login support, no CAPTCHA solving, no anti-bot evasion, by design. It identifies itself honestly and does not read `robots.txt`, so only point it at sites you have the right to monitor.
-- If a page fails, `on_page_failure: skip` stops at that page; it cannot skip over it and continue.
+- It does not read `robots.txt`, log in, or get around anti-bot protection. Use it only on sites you are allowed to monitor.
+- A renamed product looks like one removal plus one new item. A currency change with the same number is not detected.
+- `keep_history` never deletes old files.
+- Timeouts apply to each network step, not to a whole request.
+- Slack and Discord text is escaped; `generic` payloads are raw JSON, so the receiver must treat them as untrusted.
+- Runs are started by you (or cron) for now; there is no built-in scheduler yet.
 
 ## Roadmap
 
-- [x] Phase 1: extraction engine, YAML config, cleaning
-- [x] Phase 2: resilient browser core
-- [x] Phase 3: change detection with SQLite
-- [ ] Phase 4: Excel/CSV/JSON export and webhook alerts
-- [ ] Phase 5: unified CLI, scheduled runs (GitHub Actions), case study
+- [x] **Phase 0-1** Config-driven extraction, cleaning, YAML validation
+- [x] **Phase 2** Resilient browser core: retries, resource blocking, partial-run reporting
+- [x] **Phase 3** SQLite change detection and the suspicious-drop guard
+- [x] **Phase 4** CSV / JSON / Excel export and safe Slack / Discord / webhook alerts
+- [ ] **Phase 5** Unified CLI, scheduled runs (GitHub Actions), and a real case study

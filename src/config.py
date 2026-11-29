@@ -1,3 +1,4 @@
+
 """
 Config loader: turns a YAML file describing ONE client site into a
 validated ExtractorConfig the engine can run.
@@ -9,14 +10,16 @@ startup with a clear message instead of crashing mid-scrape.
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import List, Literal, Optional
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-
+from src.exporters import EXPORT_FORMATS, ExportSettings
 from src.extractor import ExtractorConfig, ResilienceSettings
 from src.tracking import TrackingSettings
+from src.alerts import ALERT_FORMATS, ALERT_TRIGGERS, AlertSettings
 
 # Only resource types that are safe to skip. Blocking "script", "xhr" or
 # "fetch" would break JavaScript-rendered sites, so we refuse those.
@@ -24,27 +27,26 @@ BLOCKABLE_RESOURCE_TYPES = {"image", "media", "font", "stylesheet"}
 
 
 class ResilienceModel(BaseModel):
-    """The optional `resilience:` block in a site's YAML config."""
-    # forbid = a typo like `max_attemps` is an error, not silently ignored
+    """Schema and validation rules for the optional `resilience:` block."""
     model_config = ConfigDict(extra="forbid")
 
     max_attempts: int = Field(default=3, ge=1, le=10)
-    retry_base_delay: float = Field(default=1.0, ge=0, le=60)
+    retry_base_delay: float = Field(default=1.0, ge=0.0, le=60.0)
     navigation_timeout_ms: int = Field(default=30000, ge=1000, le=120000)
-    page_delay_seconds: float = Field(default=1.0, ge=0, le=60)
+    page_delay_seconds: float = Field(default=1.0, ge=0.0, le=60.0)
     block_resources: bool = True
-    blocked_resource_types: List[str] = ["image", "font", "media"]
-    user_agent: Optional[str] = None
+    blocked_resource_types: List[str] = Field(default=["image", "font", "media"])
+    user_agent: str = "PythonDataExtraction/1.0 (+https://github.com)"
     on_page_failure: Literal["skip", "abort"] = "skip"
 
     @field_validator("blocked_resource_types")
     @classmethod
-    def only_safe_types(cls, v: list) -> list:
+    def only_safe_resource_types(cls, v: list) -> list:
         bad = [t for t in v if t not in BLOCKABLE_RESOURCE_TYPES]
         if bad:
             raise ValueError(
-                f"Cannot block {bad}. Allowed: {sorted(BLOCKABLE_RESOURCE_TYPES)}. "
-                "Blocking scripts or data requests would break JavaScript sites."
+                f"Cannot block resource type(s) {bad}. "
+                f"Allowed: {sorted(BLOCKABLE_RESOURCE_TYPES)}"
             )
         return v
 
@@ -59,6 +61,115 @@ class ResilienceModel(BaseModel):
             user_agent=self.user_agent,
             on_page_failure=self.on_page_failure,
         )
+
+
+class ExportModel(BaseModel):
+    """
+    The optional `export:` block. Having this block makes every run write
+    files a client can open (CSV, JSON). Leave it out for no export files.
+    """
+    model_config = ConfigDict(extra="forbid")
+
+    directory: str = Field(default="exports", min_length=1)
+    formats: List[str] = Field(default=["csv"], min_length=1)
+    keep_history: bool = False       # True = one set of files per run, never overwritten
+
+    @field_validator("directory")
+    @classmethod
+    def directory_not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("export.directory cannot be blank")
+        return v
+
+    @field_validator("formats")
+    @classmethod
+    def only_supported_formats(cls, v: list) -> list:
+        bad = [f for f in v if f not in EXPORT_FORMATS]
+        if bad:
+            raise ValueError(f"Unknown export format(s) {bad}. Supported: {list(EXPORT_FORMATS)}")
+        if len(set(v)) != len(v):
+            raise ValueError(f"export.formats must not repeat (got {v})")
+        return v
+
+    def to_settings(self) -> ExportSettings:
+        return ExportSettings(
+            directory=self.directory,
+            formats=tuple(self.formats),
+            keep_history=self.keep_history,
+        )
+
+
+class AlertsModel(BaseModel):
+    """
+    The optional `alerts:` block: tell the client when something happens.
+    The webhook URL is a SECRET, so it is never written here. This block
+    only names the environment variable that holds it.
+    """
+    model_config = ConfigDict(extra="forbid")
+
+    format: str = "generic"
+    url_env: str
+    notify_on: List[str] = ["changes", "problems"]
+    max_items: int = Field(default=10, ge=1, le=50)
+    secret_env: Optional[str] = None
+    timeout_seconds: float = Field(default=10.0, ge=1, le=60)
+    max_attempts: int = Field(default=3, ge=1, le=6)
+
+    @field_validator("format")
+    @classmethod
+    def supported_format(cls, v: str) -> str:
+        if v not in ALERT_FORMATS:
+            raise ValueError(f"Unknown alert format {v!r}. Supported: {list(ALERT_FORMATS)}")
+        return v
+
+    @field_validator("url_env")
+    @classmethod
+    def name_not_url(cls, v: str) -> str:
+        if "://" in v or v.lower().startswith("http"):
+            raise ValueError(
+                "alerts.url_env must be the NAME of an environment variable "
+                "(like SHOP_ALERT_WEBHOOK), not the webhook URL itself. A URL written in "
+                "a YAML file can end up on GitHub, and anyone who has it can post to your "
+                "client's channel."
+            )
+        if not re.fullmatch(r"[A-Z_][A-Z0-9_]*", v):
+            raise ValueError(
+                f"alerts.url_env {v!r} is not an environment variable name. Use capital "
+                "letters, digits and underscores, for example SHOP_ALERT_WEBHOOK."
+            )
+        return v
+
+    @field_validator("secret_env")
+    @classmethod
+    def secret_name_not_secret(cls, v):
+        if v is not None and not re.fullmatch(r"[A-Z_][A-Z0-9_]*", v):
+            raise ValueError(
+                f"alerts.secret_env {v!r} is not an environment variable name. Write only "
+                "the NAME (for example SHOP_ALERT_SECRET); the secret itself belongs in the "
+                "environment, never in this file."
+            )
+        return v
+
+    @model_validator(mode="after")
+    def signing_only_for_generic(self):
+        if self.secret_env is not None and self.format != "generic":
+            raise ValueError(
+                "alerts.secret_env only works with format: generic. Slack and Discord "
+                "webhook URLs are themselves the secret and do not check signatures."
+            )
+        return self
+
+    @field_validator("notify_on")
+    @classmethod
+    def valid_triggers(cls, v: list) -> list:
+        if not v:
+            raise ValueError("alerts.notify_on cannot be empty")
+        bad = [t for t in v if t not in ALERT_TRIGGERS]
+        if bad:
+            raise ValueError(f"Unknown notify_on value(s) {bad}. Supported: {list(ALERT_TRIGGERS)}")
+        if len(set(v)) != len(v):
+            raise ValueError(f"alerts.notify_on must not repeat (got {v})")
+        return v
 
 
 class TrackingModel(BaseModel):
@@ -104,6 +215,8 @@ class SiteConfigModel(BaseModel):
     required_fields: Optional[List[str]] = Field(default=None, min_length=1)
     resilience: ResilienceModel = Field(default_factory=ResilienceModel)
     tracking: Optional[TrackingModel] = None
+    export: Optional[ExportModel] = None
+    alerts: Optional[AlertsModel] = None
 
     @field_validator("base_url")
     @classmethod
@@ -118,6 +231,15 @@ class SiteConfigModel(BaseModel):
         if not v:
             raise ValueError("field_selectors cannot be empty - need at least one field to extract")
         return v
+
+    @model_validator(mode="after")
+    def alerts_need_tracking(self):
+        if self.alerts is not None and self.tracking is None:
+            raise ValueError(
+                "alerts needs a tracking: block. Alerts are about what changed, and "
+                "without tracking the tool has nothing to compare."
+            )
+        return self
 
     @model_validator(mode="after")
     def required_fields_must_be_real_fields(self):
@@ -213,6 +335,32 @@ class SiteConfigModel(BaseModel):
             min_price_change_percent=t.min_price_change_percent,
             database=t.database,
             max_removed_percent=t.max_removed_percent,
+        )
+
+    def to_export_settings(self) -> Optional[ExportSettings]:
+        """None when the config has no export block (no export files)."""
+        e = self.export
+        if e is None:
+            return None
+        return ExportSettings(
+            directory=e.directory,
+            formats=tuple(e.formats),
+            keep_history=e.keep_history,
+        )
+
+    def to_alert_settings(self) -> Optional[AlertSettings]:
+        """None when the config has no alerts block (no alerts)."""
+        a = self.alerts
+        if a is None:
+            return None
+        return AlertSettings(
+            format=a.format,
+            url_env=a.url_env,
+            notify_on=tuple(a.notify_on),
+            max_items=a.max_items,
+            secret_env=a.secret_env or "",
+            timeout_seconds=a.timeout_seconds,
+            max_attempts=a.max_attempts,
         )
 
 
