@@ -1,3 +1,4 @@
+
 """
 Store: the robot's memory.
 
@@ -179,6 +180,29 @@ class Store:
             (site,),
         ).fetchone()
         return dict(row) if row else None
+
+    def list_runs(self, site: str, limit: int = 10) -> list:
+        """
+        The most recent runs of one site, newest first, each with how many
+        DIFFERENT items were new / changed / removed / returned in that run
+        (a changed item with two changed fields still counts once) and whether
+        it was the baseline: a run that started with nothing remembered yet
+        (the same rule apply_run uses). "complete" is 0 when the scrape was
+        incomplete OR the run was suspicious and its removals were held back.
+        """
+        counts = ", ".join(
+            f"(SELECT COUNT(DISTINCT e.item_key) FROM item_events e "
+            f"WHERE e.run_id = r.id AND e.event_type = '{kind}') AS {kind}"
+            for kind in ("new", "changed", "removed", "returned")
+        )
+        rows = self.conn.execute(
+            f"SELECT r.*, {counts}, "
+            "NOT EXISTS (SELECT 1 FROM items i WHERE i.site = r.site "
+            "AND i.first_seen_run < r.id) AS baseline "
+            "FROM runs r WHERE r.site = ? ORDER BY r.id DESC LIMIT ?",
+            (site, int(limit)),
+        ).fetchall()
+        return [dict(r) for r in rows]
 
     # ---------- items ----------
 
