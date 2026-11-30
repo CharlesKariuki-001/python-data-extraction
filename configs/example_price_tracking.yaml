@@ -49,4 +49,5 @@ alerts:
   max_items: 10                            # items listed per section; the rest become "and N more"
   timeout_seconds: 10                      # give up waiting for the chat server after this long
   max_attempts: 3                          # tries when the trouble looks temporary
+  heartbeat_days: 7                        # optional: after this many silent days, tell the client "still monitoring"
   # secret_env: SHOP_ALERT_SECRET          # generic only: NAME of the variable holding a signing secret

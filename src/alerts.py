@@ -50,6 +50,7 @@ class AlertSettings:
     secret_env: str = ""                    # NAME of the variable holding the signing secret (generic only)
     timeout_seconds: float = 10.0           # per network step; a hung server cannot hang the robot
     max_attempts: int = 3                   # tries per message when the trouble looks temporary
+    heartbeat_days: Optional[int] = None    # tell the client "still running" after this many silent days
 
 
 @dataclass(frozen=True)
@@ -74,7 +75,7 @@ class AlertSection:
 
 @dataclass(frozen=True)
 class Alert:
-    kind: str                               # "changes", "problem" or "baseline"
+    kind: str                               # "changes", "problem", "baseline" or "heartbeat"
     site: str
     run_id: int
     title: str
@@ -257,14 +258,15 @@ def format_discord(alert: Alert) -> dict:
     for section in alert.sections:
         parts.append(f"**{section.heading} ({section.total})**\n"
                      + "\n".join(_bullet_lines(section, escape_discord)))
-    color = {"problem": COLOR_PROBLEM, "changes": COLOR_CHANGES, "baseline": COLOR_BASELINE}[alert.kind]
+    color = {"problem": COLOR_PROBLEM, "changes": COLOR_CHANGES, "baseline": COLOR_BASELINE,
+             "heartbeat": COLOR_BASELINE}[alert.kind]
     return {
         "allowed_mentions": {"parse": []},          # nothing in this message may ping anyone
         "embeds": [{
             "title": _clip(escape_discord(alert.title), DISCORD_TITLE_LIMIT),
             "description": _clip("\n\n".join(parts), DISCORD_DESCRIPTION_LIMIT),
             "color": color,
-            "footer": {"text": f"Run {alert.run_id}"},
+            **({"footer": {"text": f"Run {alert.run_id}"}} if alert.run_id else {}),
         }],
     }
 
@@ -272,7 +274,7 @@ def format_discord(alert: Alert) -> dict:
 def format_generic(alert: Alert) -> dict:
     """A plain, stable JSON shape for Zapier, n8n, or your own server."""
     return {
-        "event": "monitor.run",
+        "event": "monitor.heartbeat" if alert.kind == "heartbeat" else "monitor.run",
         "kind": alert.kind,
         "site": alert.site,
         "run_id": alert.run_id,

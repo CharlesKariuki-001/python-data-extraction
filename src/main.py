@@ -32,6 +32,7 @@ import json
 import logging
 import sqlite3
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 from src.cleaner import clean_records
@@ -39,6 +40,7 @@ from src.config import load_config
 from src.alerts import build_alert, format_alert
 from src.exporters import ExportError, export_run
 from src.extractor import DynamicExtractor, ExtractionError
+from src.heartbeat import send_heartbeat_if_due
 from src.monitor import apply_run, changes_to_dict, format_report
 from src.notifier import (
     NotifyError, Outbox, deliver, load_signing_secret, load_webhook_url,
@@ -53,6 +55,11 @@ EXIT_SUSPICIOUS = 4
 EXIT_STORE_ERROR = 5
 EXIT_EXPORT_ERROR = 6
 EXIT_ALERT_ERROR = 7
+
+
+def _now() -> datetime:
+    """The current time (UTC). A function so tests can move the clock."""
+    return datetime.now(timezone.utc)
 
 
 def save_json(records, output: str) -> Path:
@@ -207,6 +214,27 @@ def main(argv=None) -> int:
                       file=sys.stderr)
             if delivery.still_pending:
                 print(f"{delivery.still_pending} alert(s) are waiting in the outbox.", file=sys.stderr)
+
+        # The weekly "still running" message (only if the config asks for one).
+        if alert_settings.heartbeat_days:
+            try:
+                beat = send_heartbeat_if_due(
+                    tracking.database, site_config.name, alert_settings, webhook_url, signing_secret,
+                    run_id=changes_data["run_id"],
+                    contacted=delivery.sent or delivery.resent > 0,
+                    healthy=report.complete and not suspicious,
+                    hold=delivery.failed or delivery.still_pending > 0,
+                    now=_now(),
+                )
+            except (StoreError, sqlite3.Error) as e:
+                print(f"Heartbeat skipped: the notebook could not be used ({e})", file=sys.stderr)
+            else:
+                if beat.status == "sent":
+                    print("Heartbeat sent (the client is told monitoring is running).")
+                elif beat.status == "failed":
+                    alert_failed = True
+                    print(f"Heartbeat could not be delivered: {beat.error}", file=sys.stderr)
+                    print("It is not kept for later; the next run will try again.", file=sys.stderr)
 
     if not report.complete:
         print(f"WARNING: PARTIAL RESULTS. Gave up on {len(report.failed_urls)} page(s):",

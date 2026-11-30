@@ -114,6 +114,7 @@ class AlertsModel(BaseModel):
     secret_env: Optional[str] = None
     timeout_seconds: float = Field(default=10.0, ge=1, le=60)
     max_attempts: int = Field(default=3, ge=1, le=6)
+    heartbeat_days: Optional[int] = Field(default=None, ge=1, le=365)
 
     @field_validator("format")
     @classmethod
@@ -361,6 +362,7 @@ class SiteConfigModel(BaseModel):
             secret_env=a.secret_env or "",
             timeout_seconds=a.timeout_seconds,
             max_attempts=a.max_attempts,
+            heartbeat_days=a.heartbeat_days,
         )
 
 

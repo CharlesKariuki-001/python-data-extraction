@@ -235,13 +235,18 @@ def select(checks, only=(), skip=()) -> list:
 
 
 def run_fleet(files, output_dir="data", extra_args=(), only=(), skip=(), delay: float = 0.0,
-              runner=None, sleep=time.sleep, clock=time.monotonic, out=print, environ=None) -> list:
+              runner=None, sleep=time.sleep, clock=time.monotonic, out=print, environ=None,
+              on_result=None) -> list:
     """
     Run every selected site in turn and return one SiteResult each.
 
     extra_args are passed to every site's run (for example --no-alerts).
     The output files are named after the config file, so sites never share
     an output: <output_dir>/<file-stem>.json and <file-stem>_changes.json.
+
+    on_result is called with each SiteResult THE MOMENT that site finishes
+    (the run log uses it), so a Ctrl-C or a crash later in the fleet cannot
+    lose the record of the sites that already ran.
     """
     runner = runner or run_one
     fleet = check_fleet(files, environ)
@@ -251,6 +256,12 @@ def run_fleet(files, output_dir="data", extra_args=(), only=(), skip=(), delay: 
     chosen = select(fleet.checks, only, skip)
 
     results = []
+
+    def finished(result):
+        results.append(result)
+        if on_result is not None:
+            on_result(result)
+
     for index, check in enumerate(chosen, start=1):
         out(f"\n=== [{index}/{len(chosen)}] {check.label} ({check.path}) ===")
         started = clock()
@@ -258,9 +269,9 @@ def run_fleet(files, output_dir="data", extra_args=(), only=(), skip=(), delay: 
         if not check.ok:
             more = f" (+{len(check.errors) - 1} more)" if len(check.errors) > 1 else ""
             print(f"Config error: {check.errors[0]}{more}", file=sys.stderr)
-            results.append(SiteResult(check.path, check.label, EXIT_CONFIG_ERROR, clock() - started,
-                                      check.errors[0] + more))
-            continue
+            finished(SiteResult(check.path, check.label, EXIT_CONFIG_ERROR, clock() - started,
+                                check.errors[0] + more))
+            continue                                # no request was made, so no politeness pause
 
         stem = check.path.stem
         changes_path = Path(output_dir) / f"{stem}_changes.json"
@@ -281,7 +292,7 @@ def run_fleet(files, output_dir="data", extra_args=(), only=(), skip=(), delay: 
             hint = HINTS.get(code, "")
             detail = " · ".join(part for part in (news, hint) if part) if code != EXIT_OK else \
                 (news or "scraped")
-        results.append(SiteResult(check.path, check.label, code, clock() - started, detail))
+        finished(SiteResult(check.path, check.label, code, clock() - started, detail))
 
         if delay > 0 and index < len(chosen):
             sleep(delay)

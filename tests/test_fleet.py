@@ -284,3 +284,40 @@ def test_the_summary_lists_every_site_and_counts_the_trouble(tmp_path):
     assert "ALERT       b  an alert could not be delivered; it will be retried next run" in text
     assert text.endswith("Result: 1 of 2 site(s) need attention.")
     assert format_summary(fleet(tmp_path, FakeRunner()), 1).endswith("Result: every site is fine.")
+
+
+
+# ---------- Phase 5 step 2: the callback behind the run log ----------
+
+def test_on_result_is_called_the_moment_each_site_finishes_and_before_the_next_starts(tmp_path):
+    order = []
+
+    class Watching(FakeRunner):
+        def __call__(self, args):
+            order.append(f"start {Path(args[1]).stem}")
+            return super().__call__(args)
+
+    bad = tmp_path / "cfg" / "bad.yaml"
+    bad.parent.mkdir(parents=True, exist_ok=True)
+    bad.write_text("name: bad\n")
+    good = [config(tmp_path / "cfg" / f"{n}.yaml", name=n, extra=tracked(tmp_path / f"{n}.db")) for n in ("a", "b")]
+    results = run_fleet([good[0], bad, good[1]], runner=Watching(), output_dir=str(tmp_path / "data"),
+                        on_result=lambda r: order.append(f"done {r.path.stem}"))
+    assert order == ["start a", "done a", "done bad", "start b", "done b"]
+    assert [r.path.stem for r in results] == ["a", "bad", "b"]
+
+
+def test_a_crashing_site_is_still_reported_to_on_result(tmp_path):
+    seen = []
+    fleet(tmp_path, FakeRunner(crash=["a"]), on_result=seen.append)
+    assert [(r.path.stem, r.code) for r in seen] == [("a", 9), ("b", 0)]
+
+
+def test_no_pause_is_wasted_on_a_site_that_never_touched_the_network(tmp_path):
+    bad = tmp_path / "cfg" / "a.yaml"
+    bad.parent.mkdir(parents=True, exist_ok=True)
+    bad.write_text("name: a\n")
+    good = config(tmp_path / "cfg" / "b.yaml", name="b", extra=tracked(tmp_path / "b.db"))
+    pauses = []
+    run_fleet([bad, good], runner=FakeRunner(), delay=1.5, sleep=pauses.append, output_dir=str(tmp_path / "d"))
+    assert pauses == []

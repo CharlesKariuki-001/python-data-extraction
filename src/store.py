@@ -6,8 +6,9 @@ Until now the scraper forgot everything the moment a run ended. This file
 gives it a notebook (a SQLite database file) so that on the next run it
 can say "this item is new", "this price dropped", or "this item is gone".
 
-Three tables:
+Four tables:
     runs         one row per scrape: when, how many pages, did it finish
+    meta         small facts per site (for example when the client last heard from us)
     items        what each item looked like the LAST time we saw it
     item_events  a diary of changes: new / changed / removed / returned
 
@@ -25,7 +26,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2   # 2 added the meta table (small facts such as "when did we last talk to the client")
 
 # The only kinds of change we record. A typo like "chnaged" is an error,
 # not a silently wrong row in someone's price history.
@@ -64,6 +65,13 @@ CREATE TABLE IF NOT EXISTS item_events (
     old_value   TEXT,
     new_value   TEXT,
     recorded_at TEXT    NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS meta (
+    site  TEXT NOT NULL,
+    key   TEXT NOT NULL,
+    value TEXT NOT NULL,
+    PRIMARY KEY (site, key)
 );
 
 CREATE INDEX IF NOT EXISTS idx_events_site_key ON item_events(site, item_key);
@@ -204,6 +212,20 @@ class Store:
         ).fetchall()
         return [dict(r) for r in rows]
 
+    # ---------- meta (small facts per site) ----------
+
+    def get_meta(self, site: str, key: str) -> Optional[str]:
+        row = self.conn.execute("SELECT value FROM meta WHERE site = ? AND key = ?",
+                                (site, key)).fetchone()
+        return row["value"] if row else None
+
+    def set_meta(self, site: str, key: str, value: str) -> None:
+        self.conn.execute(
+            "INSERT INTO meta (site, key, value) VALUES (?, ?, ?) "
+            "ON CONFLICT(site, key) DO UPDATE SET value = excluded.value",
+            (site, key, str(value)),
+        )
+
     # ---------- items ----------
 
     def get_items(self, site: str, include_removed: bool = False) -> dict:
@@ -222,6 +244,11 @@ class Store:
             )
             for r in rows
         }
+
+    def active_count(self, site: str) -> int:
+        """How many items are being watched right now."""
+        return self.conn.execute("SELECT COUNT(*) FROM items WHERE site = ? AND status = 'active'",
+                                 (site,)).fetchone()[0]
 
     def upsert_item(self, site: str, item_key: str, data: dict, run_id: int) -> None:
         """

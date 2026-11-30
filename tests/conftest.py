@@ -9,3 +9,12 @@ def webhook():
     server = WebhookServer().start()
     yield server
     server.stop()
+
+
+@pytest.fixture
+def local_shop():
+    """A shop website on this computer that tests can change between runs."""
+    from tests.shop_server import Shop
+    shop = Shop().start()
+    yield shop
+    shop.stop()

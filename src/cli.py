@@ -4,6 +4,7 @@ The one command line for the whole tool.
     python -m src run CONFIG-FLAGS...      one site (every flag of src.main still works)
     python -m src run-all FOLDER-OR-FILES  every client site, one summary
     python -m src validate FOLDER-OR-FILES check configs without scraping anything
+    python -m src status FOLDER-OR-FILES   is every site running on time? (reads the run log)
     python -m src history CONFIG           what the notebook remembers, run by run
     python -m src test-alert CONFIG        send a test message through the webhook
 
@@ -15,7 +16,8 @@ import argparse
 import sqlite3
 import sys
 import time
-from datetime import datetime
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from src.alerts import Alert, format_alert
@@ -24,11 +26,43 @@ from src.fleet import (
     EXIT_FLEET_ATTENTION, FleetError, check_fleet, discover_configs, explain_error,
     format_summary, overall_code, run_fleet,
 )
+from src.heartbeat import build_heartbeat
 from src.main import EXIT_ALERT_ERROR, EXIT_CONFIG_ERROR, EXIT_OK, EXIT_STORE_ERROR, main as run_one
 from src.notifier import NotifyError, load_signing_secret, load_webhook_url, send_webhook
+from src.oncall import (
+    OPS_FORMATS, build_ops_alert, lines_from_results, lines_from_status, ops_url, send_ops_alert,
+)
+from src.runlog import (
+    INVALID, SiteStatus, append_records, make_record, read_records, site_status,
+)
 from src.store import Store, StoreError
 
 EXIT_INTERRUPTED = 130
+DEFAULT_MAX_AGE_HOURS = 36.0
+
+
+def _now() -> datetime:
+    """The current time (UTC). A function so tests can move the clock."""
+    return datetime.now(timezone.utc)
+
+
+def _ops_target(args):
+    """(url, None) or (None, error text). url is None when no on-call webhook was asked for."""
+    if not args.ops_webhook_env:
+        return None, None
+    try:
+        return ops_url(args.ops_webhook_env), None
+    except NotifyError as e:
+        return None, f"Operator alert configuration error: {e}"
+
+
+def _tell_operator(args, url, headline, summary, lines) -> None:
+    """Send the on-call message. Failure is reported but never changes the exit code."""
+    result = send_ops_alert(build_ops_alert(headline, summary, lines), args.ops_format, url)
+    if result.sent:
+        print("On-call alert sent.")
+    else:
+        print(f"On-call alert could not be delivered: {result.error}", file=sys.stderr)
 
 
 # ---------------------------------------------------------------- validate
@@ -63,10 +97,31 @@ def cmd_validate(args) -> int:
 def cmd_run_all(args) -> int:
     extra = [flag for flag, wanted in (("--no-alerts", args.no_alerts), ("--show-alert", args.show_alert),
                                        ("--no-track", args.no_track)) if wanted]
+    previewing = args.no_alerts or args.show_alert
+    url = None
+    if args.ops_webhook_env and not previewing:     # check it BEFORE scraping, like a client webhook
+        url, problem = _ops_target(args)
+        if problem:
+            print(problem, file=sys.stderr)
+            return EXIT_CONFIG_ERROR
+    log_path = None if args.no_log else Path(args.log or Path(args.output_dir) / "runs.jsonl")
+    warned = []
+
+    def log_result(result):                         # one line per site, written the moment it finishes
+        if log_path is None:
+            return
+        try:
+            append_records(log_path, [make_record(result, _now())])
+        except OSError as e:
+            if not warned:
+                warned.append(True)
+                print(f"Warning: could not write the run log {log_path}: {e}", file=sys.stderr)
+
     started = time.monotonic()
     try:
         results = run_fleet(discover_configs(args.paths), output_dir=args.output_dir, extra_args=extra,
-                            only=args.only or (), skip=args.skip or (), delay=args.delay)
+                            only=args.only or (), skip=args.skip or (), delay=args.delay,
+                            on_result=log_result)
     except FleetError as e:
         print(f"Error: {e}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
@@ -74,7 +129,65 @@ def cmd_run_all(args) -> int:
         print("\nInterrupted. Sites that already finished keep their results.", file=sys.stderr)
         return EXIT_INTERRUPTED
     print("\n" + format_summary(results, time.monotonic() - started))
-    return overall_code(results)
+    code = overall_code(results)
+
+    if args.ops_webhook_env and previewing:
+        print("On-call alert skipped (--no-alerts / --show-alert).")
+    elif url is not None and code != 0:
+        entries = []
+        if log_path is not None:
+            try:
+                entries = read_records(log_path).entries
+            except OSError:
+                pass                                # streaks are a bonus; the alert still goes out
+        bad = sum(1 for r in results if r.code != 0)
+        _tell_operator(args, url, f"⚠️ Monitoring: {bad} of {len(results)} site(s) need attention",
+                       "These sites did not finish cleanly in the last fleet run.",
+                       lines_from_results(results, entries))
+    return code
+
+
+# ------------------------------------------------------------------ status
+
+def cmd_status(args) -> int:
+    url, problem = _ops_target(args)
+    if problem:
+        print(problem, file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+    try:
+        fleet = check_fleet(discover_configs(args.paths))
+    except FleetError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+    try:
+        log = read_records(args.log)
+    except OSError as e:
+        print(f"Run log error: {e}", file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+
+    now, max_age = _now(), timedelta(hours=args.max_age_hours)
+    rows = []
+    for check in fleet.checks:
+        if check.ok:
+            rows.append(site_status(check.path.stem, check.label, log.entries, now, max_age))
+        else:
+            rows.append(SiteStatus(check.path.stem, check.label, INVALID, check.errors[0]))
+
+    print(f"Fleet status (log: {args.log}; a site is stale after {args.max_age_hours:g} h)")
+    width = max(len(r.site) for r in rows)
+    for row in rows:
+        print(f"  {row.state:<9}  {row.site:<{width}}  {row.note}".rstrip())
+    if log.skipped:
+        print(f"  (ignored {log.skipped} unreadable line(s) in the run log)")
+    bad = [r for r in rows if not r.healthy]
+    print("\nResult: every site is healthy." if not bad
+          else f"\nResult: {len(bad)} of {len(rows)} site(s) need attention.")
+
+    if url is not None and bad:
+        _tell_operator(args, url, f"⚠️ Health check: {len(bad)} of {len(rows)} site(s) need attention",
+                       "The run log shows trouble. A STALE site means the robot may have stopped.",
+                       lines_from_status(rows))
+    return EXIT_OK if not bad else EXIT_FLEET_ATTENTION
 
 
 # ----------------------------------------------------------------- history
@@ -146,14 +259,22 @@ def cmd_test_alert(args) -> int:
         print(f"Alert configuration error: {e}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
 
-    alert = Alert(
-        kind="baseline", site=model.name, run_id=0,
-        title=f"🔔 {model.name}: test alert",
-        summary=("This is a test message from the monitoring robot. If you can read it, alerts "
-                 "are working. Nothing has changed on the site."),
-        problems=(), sections=(),
-        counts={"new": 0, "changed": 0, "removed": 0, "returned": 0, "held_back_removals": 0},
-    )
+    if args.heartbeat:                              # show the client what the weekly message looks like
+        sample = {"checks": 7, "problem_checks": 0, "items": 120, "new": 2, "changed": 1,
+                  "removed": 0, "returned": 0}
+        beat = build_heartbeat(model.name, 0, sample, _now() - timedelta(days=7))
+        alert = replace(beat, title=f"{beat.title} (test)",
+                        summary="This is a TEST of the weekly check-in message; the numbers are an "
+                                "example. " + beat.summary)
+    else:
+        alert = Alert(
+            kind="baseline", site=model.name, run_id=0,
+            title=f"🔔 {model.name}: test alert",
+            summary=("This is a test message from the monitoring robot. If you can read it, alerts "
+                     "are working. Nothing has changed on the site."),
+            problems=(), sections=(),
+            counts={"new": 0, "changed": 0, "removed": 0, "returned": 0, "held_back_removals": 0},
+        )
     payload = format_alert(alert, settings.format)
     if settings.format == "generic":                # receivers must be able to tell a test from a real run
         payload["event"], payload["kind"] = "monitor.test", "test"
@@ -168,6 +289,14 @@ def cmd_test_alert(args) -> int:
 
 
 # ------------------------------------------------------------------ parser
+
+def _add_ops_arguments(parser) -> None:
+    parser.add_argument("--ops-webhook-env", metavar="NAME",
+                        help="NAME of the environment variable holding YOUR OWN webhook URL; "
+                             "you are messaged when a site needs attention (never put the URL here)")
+    parser.add_argument("--ops-format", choices=OPS_FORMATS, default="slack",
+                        help="message format for your own webhook (default: slack)")
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -193,7 +322,19 @@ def build_parser() -> argparse.ArgumentParser:
     run_all.add_argument("--no-alerts", action="store_true", help="send no alerts for any site")
     run_all.add_argument("--show-alert", action="store_true", help="preview alerts, send none")
     run_all.add_argument("--no-track", action="store_true", help="scrape only, do not touch any notebook")
+    run_all.add_argument("--log", metavar="FILE", help="the run log (default: <output-dir>/runs.jsonl)")
+    run_all.add_argument("--no-log", action="store_true", help="do not write the run log")
+    _add_ops_arguments(run_all)
     run_all.set_defaults(func=cmd_run_all)
+
+    status = sub.add_parser("status", help="is every site running on time? (reads the run log)")
+    status.add_argument("paths", nargs="+", metavar="PATH", help="config files and/or folders of configs")
+    status.add_argument("--log", default="data/runs.jsonl", metavar="FILE",
+                        help="the run log to read (default: data/runs.jsonl)")
+    status.add_argument("--max-age-hours", type=float, default=DEFAULT_MAX_AGE_HOURS, metavar="H",
+                        help=f"a site with no run for longer than this is STALE (default: {DEFAULT_MAX_AGE_HOURS:g})")
+    _add_ops_arguments(status)
+    status.set_defaults(func=cmd_status)
 
     validate = sub.add_parser("validate", help="check configs without scraping or sending anything")
     validate.add_argument("paths", nargs="+", metavar="PATH", help="config files and/or folders of configs")
@@ -206,6 +347,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     test_alert = sub.add_parser("test-alert", help="send a test message through the configured webhook")
     test_alert.add_argument("config", help="the site's YAML config")
+    test_alert.add_argument("--heartbeat", action="store_true",
+                            help="send a sample of the weekly check-in message instead")
     test_alert.set_defaults(func=cmd_test_alert)
     return parser
 
@@ -217,6 +360,9 @@ def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     if getattr(args, "limit", 1) < 1:
         print("Error: --limit must be at least 1", file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+    if getattr(args, "max_age_hours", 1) <= 0:
+        print("Error: --max-age-hours must be more than 0", file=sys.stderr)
         return EXIT_CONFIG_ERROR
     if getattr(args, "delay", 0) < 0:
         print("Error: --delay cannot be negative", file=sys.stderr)

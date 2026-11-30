@@ -1,52 +1,30 @@
+name: books-sandbox-client
 
-# TEMPLATE: copy this file for a new client, then replace the selectors.
-# It is not a real website, so running it as-is will find nothing.
-#
-# Tracking turns the tool from a one-off scraper into a monitor: every run
-# it compares what it sees with what it remembers and reports what is new,
-# what changed, and what disappeared.
-
-# The history in the database is filed under this name. Renaming it later
-# starts a NEW, empty history. The old one is not lost, just no longer used.
-name: example-shop
-
-base_url: "https://example.com/products"
-item_selector: ".product"
+base_url: "https://toscrape.com"
+item_selector: "article.product_pod"
 field_selectors:
-  name: ".product-title"
-  price: ".product-price"
-  availability: ".stock-status"
-next_selector: "a.next-page"
-max_pages: 10
+  title: "h3 a"
+  price: "p.price_color"
+  availability: "p.instock.availability"
+max_pages: 1
 
-# Only these fields must have a value. A product with no stock badge is
-# still kept (its availability is recorded as empty). Leave this line out
-# and EVERY field is required.
-required_fields: [name, price]
+required_fields: [title, price]
 
 tracking:
-  key_fields: [name]                       # what makes an item "the same item" next run
-  watch_fields: [price, availability]      # report when these change (default: every non-key field)
-  price_fields: [price]                    # numeric prices: reports the % change
-  min_price_change_percent: 1              # ignore price moves smaller than 1%
-  max_removed_percent: 50                  # if more than 50% vanish at once, hold the removals back
-  database: data/example-shop.db           # the robot's notebook
+  key_fields: [title]
+  watch_fields: [price, availability]
+  price_fields: [price]
+  min_price_change_percent: 1.0
+  max_removed_percent: 50.0
+  database: data/books-sandbox.db
 
-# Files for the client. Remove this block for no export files.
 export:
-  directory: exports                       # where the files are written
-  formats: [csv, json, xlsx]               # csv and xlsx open in Excel; json is for other programs
-  keep_history: false                      # true = keep one set of files per run, never overwrite
+  directory: exports
+  formats: [csv, json, xlsx]
+  keep_history: false
 
-
-# variable and write only the variable's NAME, for example:
-#   export SHOP_ALERT_WEBHOOK='https://hooks.slack.com/services/...'
-# Preview what would be sent, without sending:  --show-alert
 alerts:
-  format: slack                            # slack | discord | generic
-  url_env: SHOP_ALERT_WEBHOOK              # NAME of the environment variable holding the URL (a secret!)
-  notify_on: [changes, problems]           # changes | problems | baseline
-  max_items: 10                            # items listed per section; the rest become "and N more"
-  timeout_seconds: 10                      # give up waiting for the chat server after this long
-  max_attempts: 3                          # tries when the trouble looks temporary
-  # secret_env: SHOP_ALERT_SECRET          # generic only: NAME of the variable holding a signing secret
+  format: discord                          # change to "slack" if using Slack webhooks
+  url_env: SHOP_ALERT_WEBHOOK
+  notify_on: [baseline, changes, problems]
+  max_items: 10
