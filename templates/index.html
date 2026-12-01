@@ -240,7 +240,96 @@
   class="wt-hero relative isolate overflow-hidden bg-[#090D16] px-4 pb-20 pt-16 sm:px-6 sm:pb-24 sm:pt-20 lg:px-8 lg:pb-28 lg:pt-24"
 >
   <!-- Matrix background -->
-  <div class="wt-matrix" aria-hidden="true"></div>
+  
+<!-- MARKET SIGNAL BACKGROUND -->
+<div class="wt-market-field" aria-hidden="true">
+
+  <svg
+    class="wt-market-art"
+    viewBox="0 0 1100 650"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+  >
+    <defs>
+      <linearGradient id="wtSignalGradient" x1="100" y1="400" x2="1000" y2="200" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#10B981" stop-opacity="0"/>
+        <stop offset=".35" stop-color="#06B6D4" stop-opacity=".5"/>
+        <stop offset=".7" stop-color="#22D3EE"/>
+        <stop offset="1" stop-color="#10B981" stop-opacity=".7"/>
+      </linearGradient>
+
+      <radialGradient id="wtSignalGlow">
+        <stop offset="0" stop-color="#22D3EE" stop-opacity=".25"/>
+        <stop offset="1" stop-color="#22D3EE" stop-opacity="0"/>
+      </radialGradient>
+
+      <filter id="wtSoftGlow" x="-100%" y="-100%" width="300%" height="300%">
+        <feGaussianBlur stdDeviation="12"/>
+      </filter>
+    </defs>
+
+    <!-- Soft atmospheric light -->
+    <ellipse cx="700" cy="300" rx="310" ry="210" fill="url(#wtSignalGlow)"/>
+
+    <!-- Abstract price movement contours -->
+    <path class="wt-market-contour"
+      d="M0 430 C150 400 175 480 300 390 S470 310 570 370 S760 430 850 280 S1010 220 1100 180"/>
+
+    <path class="wt-market-contour"
+      d="M0 470 C150 440 175 520 300 430 S470 350 570 410 S760 470 850 320 S1010 260 1100 220"/>
+
+    <path class="wt-market-contour"
+      d="M0 390 C150 360 175 440 300 350 S470 270 570 330 S760 390 850 240 S1010 180 1100 140"/>
+
+    <path class="wt-market-contour"
+      d="M0 350 C150 320 175 400 300 310 S470 230 570 290 S760 350 850 200 S1010 140 1100 100"
+      opacity=".5"/>
+
+    <!-- Main price trajectory -->
+    <path class="wt-market-path"
+      d="M0 420
+         C90 410 120 350 195 380
+         S290 450 365 340
+         S480 240 545 305
+         S650 395 720 290
+         S825 140 900 220
+         S1010 260 1100 115"/>
+
+    <!-- Travelling highlight -->
+    <path class="wt-market-beam"
+      d="M0 420
+         C90 410 120 350 195 380
+         S290 450 365 340
+         S480 240 545 305
+         S650 395 720 290
+         S825 140 900 220
+         S1010 260 1100 115"/>
+
+    <!-- Observation point one -->
+    <circle cx="365" cy="340" r="25" fill="#06B6D4" opacity=".08" filter="url(#wtSoftGlow)"/>
+    <circle class="wt-signal-ring" cx="365" cy="340" r="13"/>
+    <circle class="wt-signal-point" cx="365" cy="340" r="4"/>
+
+    <!-- Observation point two -->
+    <circle cx="720" cy="290" r="28" fill="#06B6D4" opacity=".08" filter="url(#wtSoftGlow)"/>
+    <circle class="wt-signal-ring delay" cx="720" cy="290" r="14"/>
+    <circle class="wt-signal-point" cx="720" cy="290" r="4"/>
+
+    <!-- Observation point three -->
+    <circle cx="900" cy="220" r="26" fill="#10B981" opacity=".09" filter="url(#wtSoftGlow)"/>
+    <circle class="wt-signal-ring" cx="900" cy="220" r="13"/>
+    <circle class="wt-signal-point green" cx="900" cy="220" r="4"/>
+
+    <!-- Small reference markers -->
+    <circle cx="195" cy="380" r="2.5" fill="#22D3EE" opacity=".65"/>
+    <circle cx="545" cy="305" r="2.5" fill="#22D3EE" opacity=".65"/>
+    <circle cx="1100" cy="115" r="3" fill="#34D399"/>
+  </svg>
+
+  <!-- Dark overlay to preserve readability -->
+  <div class="wt-market-vignette"></div>
+</div>
+
 
   <!-- Main content -->
   <div class="relative mx-auto grid max-w-7xl items-center gap-14 lg:grid-cols-[1.02fr_0.98fr] lg:gap-16">

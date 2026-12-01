@@ -1,0 +1,10 @@
+{"at": "2026-12-01T11:09:14+00:00", "config": "a", "site": "a", "code": 0, "label": "OK", "seconds": 0.0, "detail": "scraped"}
+{"at": "2026-12-01T11:09:14+00:00", "config": "b", "site": "b", "code": 3, "label": "PARTIAL", "seconds": 0.0, "detail": "some pages could not be loaded"}
+{"at": "2026-12-01T11:09:14+00:00", "config": "a", "site": "a", "code": 0, "label": "OK", "seconds": 0.0, "detail": "scraped"}
+{"at": "2026-12-01T11:09:14+00:00", "config": "b", "site": "b", "code": 0, "label": "OK", "seconds": 0.0, "detail": "scraped"}
+{"at": "2026-12-01T11:09:14+00:00", "config": "a", "site": "a", "code": 0, "label": "OK", "seconds": 0.0, "detail": "scraped"}
+{"at": "2026-12-01T11:09:14+00:00", "config": "b", "site": "b", "code": 0, "label": "OK", "seconds": 0.0, "detail": "scraped"}
+{"at": "2026-12-01T11:09:14+00:00", "config": "a", "site": "a", "code": 0, "label": "OK", "seconds": 0.0, "detail": "scraped"}
+{"at": "2026-12-01T11:09:14+00:00", "config": "c", "site": "c", "code": 0, "label": "OK", "seconds": 0.0, "detail": "scraped"}
+{"at": "2026-12-01T11:09:14+00:00", "config": "b", "site": "b", "code": 0, "label": "OK", "seconds": 0.0, "detail": "scraped"}
+{"at": "2026-12-01T11:09:14+00:00", "config": "c", "site": "c", "code": 0, "label": "OK", "seconds": 0.0, "detail": "scraped"}
