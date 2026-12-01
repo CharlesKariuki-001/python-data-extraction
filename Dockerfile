@@ -17,6 +17,7 @@ RUN pip install -r requirements.txt fastapi==0.111.0 uvicorn==0.30.1
 
 COPY src/ ./src/
 COPY templates/ ./templates/
+COPY static/ ./static/
 
 # The base image ships an unprivileged user (pwuser, uid 1000, which is also what Hugging Face Spaces expects).
 RUN mkdir -p "${WEB_RUNS_DIR}" \

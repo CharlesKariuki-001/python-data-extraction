@@ -1,0 +1,221 @@
+
+
+  /* =========================================
+     WEBTRACK HERO MOTION SYSTEM
+     ========================================= */
+
+  .wt-hero {
+    isolation: isolate;
+  }
+
+  /* Perspective matrix background */
+  .wt-matrix {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+    mask-image: linear-gradient(to bottom, black 0%, transparent 90%);
+    -webkit-mask-image: linear-gradient(to bottom, black 0%, transparent 90%);
+  }
+
+  .wt-matrix::before {
+    content: "";
+    position: absolute;
+    width: 130%;
+    height: 100%;
+    left: -15%;
+    top: 12%;
+    background-image:
+      linear-gradient(rgba(6, 182, 212, 0.10) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(6, 182, 212, 0.10) 1px, transparent 1px);
+    background-size: 54px 54px;
+    transform: perspective(480px) rotateX(62deg) scale(1.5);
+    transform-origin: center top;
+    animation: wt-grid-drift 22s linear infinite;
+  }
+
+  .wt-matrix::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(ellipse at 75% 35%, rgba(6, 182, 212, 0.12), transparent 34%),
+      radial-gradient(ellipse at 10% 70%, rgba(16, 185, 129, 0.055), transparent 30%),
+      linear-gradient(to bottom, transparent 45%, #090D16 100%);
+  }
+
+  @keyframes wt-grid-drift {
+    from { background-position: 0 0; }
+    to { background-position: 0 108px; }
+  }
+
+  /* Entrance animations */
+  @keyframes wt-enter-left {
+    from { opacity: 0; transform: translate3d(-24px, 0, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+
+  @keyframes wt-enter-right {
+    from { opacity: 0; transform: translate3d(24px, 0, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+
+  @keyframes wt-enter-up {
+    from { opacity: 0; transform: translate3d(0, 18px, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+
+  .wt-copy {
+    animation: wt-enter-left 850ms cubic-bezier(.2,.75,.25,1) both;
+  }
+
+  .wt-console {
+    animation: wt-enter-right 950ms cubic-bezier(.2,.75,.25,1) 120ms both;
+  }
+
+  .wt-metric {
+    animation: wt-enter-up 700ms ease both;
+  }
+
+  .wt-metric:nth-child(2) { animation-delay: 150ms; }
+  .wt-metric:nth-child(3) { animation-delay: 300ms; }
+
+  /* Console scan line */
+  .wt-scan {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    border-radius: inherit;
+  }
+
+  .wt-scan::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 1px;
+    top: -5%;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgba(34, 211, 238, .65),
+      transparent
+    );
+    box-shadow: 0 0 18px rgba(6, 182, 212, .35);
+    animation: wt-scan 7s ease-in-out infinite;
+  }
+
+  @keyframes wt-scan {
+    0%, 100% { top: -5%; opacity: 0; }
+    12% { opacity: .8; }
+    75% { opacity: .45; }
+    90% { top: 105%; opacity: 0; }
+  }
+
+  /* Console status pulse */
+  .wt-live-dot {
+    animation: wt-live 2s ease-in-out infinite;
+  }
+
+  @keyframes wt-live {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(16,185,129,.35); }
+    50% { box-shadow: 0 0 0 5px rgba(16,185,129,0); }
+  }
+
+  /* Data packets moving down the pipeline */
+  .wt-packet {
+    animation: wt-packet 3.4s linear infinite;
+  }
+
+  .wt-packet:nth-child(2) { animation-delay: 1.1s; }
+  .wt-packet:nth-child(3) { animation-delay: 2.2s; }
+
+  @keyframes wt-packet {
+    0% { transform: translateY(0); opacity: 0; }
+    12% { opacity: 1; }
+    85% { opacity: 1; }
+    100% { transform: translateY(150px); opacity: 0; }
+  }
+
+  /* Console rows */
+  .wt-stage-row {
+    transition:
+      border-color 220ms ease,
+      background-color 220ms ease,
+      transform 220ms ease;
+  }
+
+  .wt-stage-row:hover {
+    transform: translateX(3px);
+    border-color: rgba(6,182,212,.38);
+    background-color: rgba(6,182,212,.045);
+  }
+
+  .wt-stage-active {
+    border-color: rgba(6,182,212,.42);
+    background: linear-gradient(
+      100deg,
+      rgba(6,182,212,.10),
+      rgba(6,182,212,.015)
+    );
+    box-shadow: inset 2px 0 0 #06B6D4;
+  }
+
+  /* Price event */
+  .wt-event {
+    animation: wt-event-float 5s ease-in-out infinite;
+  }
+
+  @keyframes wt-event-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-7px); }
+  }
+
+  /* Subtle heading accent */
+  .wt-heading-accent {
+    background: linear-gradient(100deg, #22D3EE 0%, #06B6D4 45%, #10B981 100%);
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+  }
+
+  @media (max-width: 640px) {
+    .wt-matrix::before {
+      background-size: 38px 38px;
+      transform: perspective(360px) rotateX(65deg) scale(1.8);
+    }
+
+    .wt-scan::after {
+      animation-duration: 9s;
+    }
+
+    .wt-event {
+      animation: none;
+    }
+  }
+
+  /* Respect device accessibility settings */
+  @media (prefers-reduced-motion: reduce) {
+    .wt-matrix::before,
+    .wt-scan::after,
+    .wt-live-dot,
+    .wt-packet,
+    .wt-event {
+      animation: none !important;
+    }
+
+    .wt-copy,
+    .wt-console,
+    .wt-metric {
+      animation: none !important;
+      opacity: 1;
+      transform: none;
+    }
+
+    .wt-stage-row {
+      transition: none;
+    }
+  }
+
