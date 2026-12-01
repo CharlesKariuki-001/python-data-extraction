@@ -21,6 +21,7 @@ In everyday words:
    what to do with the results. A new client is a new file, never new code.
 2. **Browser (Playwright).** A real, invisible Chrome opens the page, waits for it to finish loading (so pages
    built with JavaScript work), copies out the text of each item, then clicks "next" until the pages run out.
+   Pages that do not need a browser can use `mode: http_fast` instead: plain web requests, several at once.
 3. **Cleaner.** Removes stray spaces, turns "£51.77" into the number 51.77, and drops duplicates.
 4. **Notebook (SQLite).** One small database file per client. It remembers every item and its history.
 5. **Change detection.** Compares today's items with the notebook: **new**, **changed**, **removed**, **returned**.
@@ -39,9 +40,9 @@ In everyday words:
 | `__main__.py` | Makes `python -m src ...` work. In: your command words. Out: it hands them to `cli.py`. |
 | `cli.py` | The front door. Reads the command (`run`, `run-all`, `status`, ...), the flags, and calls the right module. Out: printed text and an **exit code** (a number that tells a script what happened). |
 | `main.py` | One site, one run, in the right order: load config, scrape, clean, compare, export, alert. In: a config path. Out: an exit code 0 to 7. |
-| `config.py` | Reads the YAML and checks every setting (Pydantic). A misspelt key or a webhook URL pasted into the file is an **error**, so mistakes show up before any scraping. Out: a checked settings object. |
-| `extractor.py` | Drives the browser. Opens pages, waits, reads each item with the selectors, follows "next", retries when a page fails. Out: a list of raw items and a report of pages that worked or failed. |
-| `browser.py` | Starts Chromium and blocks things we do not need (images, fonts, media) to save time and bandwidth. |
+| `config.py` | Reads the YAML and checks every setting (Pydantic). A misspelt key or a webhook URL pasted into the file is an **error**, so mistakes show up before any scraping. The optional blocks for the newer features (`healing`, `pre_extract_actions`, `xhr_capture`, `session`, `proxies`, `mode`, `http_fast`) are checked here too, and every one has a safe default. Out: a checked settings object. |
+| `extractor.py` | Drives the browser. Opens pages, waits, reads each item with the selectors, follows "next", retries when a page fails. Before reading a page it can check the saved login and run page steps (scroll, click, wait); it prefers the JSON the page loaded in the background when one is configured; it can send each retry through the next proxy; and with `mode: http_fast` it hands the whole job to `fast_http.py`. Out: a list of raw items, and a report of pages that worked or failed plus warnings. |
+| `browser.py` | Starts Chromium and blocks things we do not need (images, fonts, media) to save time and bandwidth. It also loads a saved login for an account the client authorized, raises `SessionExpiredError` when that login stops working, keeps the proxy pool (credentials come from environment variables and are masked in logs; a proxy that fails twice in a row is benched), and holds the `save-session` helper. |
 | `retry.py` | "Try again, waiting a bit longer each time, with a little randomness." Used for flaky pages. |
 | `cleaner.py` | In: raw items. Out: tidy items, with `price_value` as a real number and duplicates removed. |
 | `tracking.py` | Decides what makes an item "the same item" tomorrow (the `key_fields`, for example the name). |
@@ -57,11 +58,11 @@ In everyday words:
 | `oncall.py` | Messages to **you** (not the client) when a site needs attention, plus the outside "I am alive" ping. |
 | `fleet.py` | Many sites: finds config files, checks them together (for example two clients sharing one notebook), runs them one after another, catches a crash in one so the rest still run, prints one summary. |
 | `ci.py` | Helpers for scheduled runs: hands secrets to the job safely (masked in logs) and checks saved notebooks before they are stored. |
-| `demo.py` | The 60-second tour: a pretend shop on your own computer and five pretend days, with a self-check that the story went as scripted. |
-| `healer.py` | Survives site changes. Tries a list of fallback selectors for a field, reads the page's embedded structured data (JSON-LD) when the selectors find nothing, and recognises "verify you are human" or "access denied" pages. A page like that is recorded as failed, so removals are held back instead of announced. |
+| `healer.py` | Survives site changes. A field can list fallback selectors and the first one that finds text wins (using a backup adds a warning). When the selectors find nothing it can read the page's JSON-LD product data instead, and it recognises "verify you are human" or "access denied" pages, which are recorded as failed pages so removals are held back instead of announced. |
 | `actions_and_xhr.py` | Page steps before reading (scroll, click, wait) and background-data capture: many shops load their products from a JSON call after the page opens, and this reads that call directly. |
-| `fast_http.py` | The no-browser engine for `mode: http_fast`: plain HTTP requests, several pages at once, politely spaced, with retries. Same records and the same run report as the browser engine. |
-| `web_ui.py` | The public web demo (SentinelPulse): a small FastAPI server with a dashboard, a hard 2-page cap, per-visitor rate limits, protection against requests aimed at internal addresses, and downloads as xlsx, csv and json. |
+| `fast_http.py` | The no-browser engine for `mode: http_fast`: plain HTTP requests, several pages at once, politely spaced, with retries. It can reuse a saved login's cookies. Same records and the same run report as the browser engine. |
+| `web_ui.py` | The public web demo. In: a URL (or a preset). Out: an Excel/CSV/JSON run plus the structure it detected. Three free runs per visitor, two pages per run, public addresses only. |
+| `demo.py` | The 60-second tour: a pretend shop on your own computer and five pretend days, with a self-check that the story went as scripted. |
 
 ### `deploy/` (the scheduled cloud service)
 
@@ -103,7 +104,7 @@ Run as `python -m src COMMAND`. (The old `python -m src.main --config ...` still
 | 0 | All good: every page read, nothing suspicious, everything delivered | Nothing. |
 | 1 | The config is wrong, or the webhook variable is missing or unsafe | Run `validate`; fix the file or `export` the variable. |
 | 2 | A page failed and the config says to abort | Look at the site: down, blocked or changed. |
-| 3 | Partial: some pages failed; what was read is saved | Check which pages; often a temporary problem. |
+| 3 | Partial: some pages failed (this includes a block page, a lost saved login or a failed page step); what was read is saved | Check which pages and read the warnings in the run report; often a temporary problem. |
 | 4 | Suspicious: most items vanished at once (removals held back), or a **first** run found nothing | The site probably changed or the selectors are wrong. Look at the page before trusting anything. |
 | 5 | The notebook could not be used | Do not overwrite it. Restore from the `state-backup` artifact. |
 | 6 | Export files could not be written (the JSON scrape is still saved) | Check the folder and disk space. |
@@ -122,6 +123,11 @@ flags the run (exit 4), tells the client the check could not be trusted, message
 files alone. Exactly 50% is still believed; 51% is held. A page that failed to load never counts as "removed".
 An empty **first** run is also a failure, because otherwise a wrong selector would report "OK" forever.
 
+**Block pages and lost logins.** If a page turns out to be a "verify you are human" or "access denied" page, or the
+saved login no longer works, the page is recorded as **failed**, never retried and never read past. A failed page
+makes the run incomplete, so the same rule as above applies: nothing is announced as removed. The tool stops there
+instead of working around the page.
+
 **Formula-injection escaping.** Scraped text is untrusted. A product named `=HYPERLINK("http://evil",...)` could
 run as a formula when the client opens the Excel or CSV file. The tool stores such text as plain text (a leading
 apostrophe in CSV, text cells in Excel), so nothing can execute. The same idea applies to chat: `@everyone` and
@@ -130,7 +136,9 @@ apostrophe in CSV, text cells in Excel), so nothing can execute. The same idea a
 **Secret masking.** A webhook URL is a password. It never lives in the YAML (the config loader rejects a URL; it
 only holds the *name* of an environment variable), never goes on a command line, and is never printed or logged.
 In the cloud, `ci-env` hands secrets to the job in a way GitHub hides in logs. Failed alerts in the outbox keep
-the message, not the URL.
+the message, not the URL. The same care covers the newer features: proxy credentials may only be written as
+`${ENV_VAR}` placeholders (a literal password in the YAML is an error) and are masked as `***` in every log line,
+and a saved login lives in `sessions/`, which is kept out of Git and set to owner-only permissions.
 
 **The alarms that watch the robot** (so silence is never mistaken for peace):
 
@@ -143,7 +151,27 @@ the message, not the URL.
 
 There is a fourth, free one: the job turns **red** when any client needs attention, so GitHub emails you too.
 
-## 5. When something goes wrong: a short map
+## 5. Surviving site changes (optional settings)
+
+Everything here is switched on by a block in the YAML, and a config without these blocks behaves as it always did.
+
+| Setting | What it is for | In plain words |
+|---|---|---|
+| a **list** of selectors for a field | The shop renamed a CSS class | Try the new selector, then the old one. The first with text wins and a `selector_fallback_used` warning tells you. |
+| `healing.jsonld_fields` | A redesign broke every selector | Read the structured product data many shops embed in the page (JSON-LD) instead. |
+| `healing.detect_blocks` | The site shows a challenge or "access denied" page | Record the page as failed and hold removals back. |
+| `pre_extract_actions` | Prices appear only after a scroll or a click | Scroll, click or wait in order, before reading the items. |
+| `xhr_capture` | The page loads its products from a background JSON call | Read that JSON directly: `url_pattern` finds the call, `items_path` the list, `field_map` the fields. |
+| `session` | A client gave you an account on their own portal | Reuse a saved login. `logged_in_selector` is the element that only exists when logged in; if it is missing the run stops for that page and says the session expired. |
+| `proxies` | The client's network rules require a proxy | Take the next healthy proxy on every retry. |
+| `mode: http_fast` | The page needs no browser | Plain HTTP, a few pages at once, with a polite minimum gap between requests. Cannot use `pre_extract_actions` or `wait_selector`. |
+
+The run report lists what happened as **warnings**: `selector_fallback_used`, `structured_data_fallback_used`,
+`block_detected`, `xhr_capture_empty`, `action_failed`, `session_expired`. A JSON-LD price (`12.50`) can look
+different from the page text (`$12.50`), which can show up as a price change after a fallback run; the warning is
+your cue to look. Use these features only for sites and accounts you are allowed to use.
+
+## 6. When something goes wrong: a short map
 
 | You see | Likely cause | First move |
 |---|---|---|
@@ -153,6 +181,12 @@ There is a fourth, free one: the job turns **red** when any client needs attenti
 | `status` says STALE | The robot has not run | Open GitHub Actions: disabled, failing or queued? |
 | "the push was REFUSED" | `state` changed during the run | Nothing was overwritten; re-run. |
 | `ModuleNotFoundError` or install fails | Wrong Python | Use Python 3.12. |
+| Warning `selector_fallback_used` | The site changed its markup; a backup selector is carrying the field | Update the primary selector in the YAML. |
+| Warning `block_detected` | The site is showing a verification or access-denied page | Open the page by hand; check the site's terms, slow down or stop. Removals were held back. |
+| Warning `session_expired` | The saved login no longer works | Run `save-session CONFIG` again. Removals were held back. |
+| Warning `xhr_capture_empty` | The background call was not seen (renamed, or the pattern is wrong) | Check `url_pattern` in DevTools, Network tab. The page's HTML was used instead. |
+| `mode: http_fast` finds no items | The list is built by JavaScript | Use `mode: browser` for that site. |
+| "needs an HTML parser" | `http_fast` on an HTML page without a parser installed | `pip install beautifulsoup4`. |
 
 Every claim in this guide matches the code at the time of writing; `tests/test_docs.py` keeps the command list,
 exit codes and links in step, so if you change one of those, a test tells you which document to update.

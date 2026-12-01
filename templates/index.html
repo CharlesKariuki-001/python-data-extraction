@@ -192,7 +192,7 @@
 
         <li>
           <a
-            href="#contact-cta"
+            href="#pricing"
             class="group relative whitespace-nowrap py-2 text-[13px] font-medium text-slate-400 transition-colors duration-200 hover:text-white focus-visible:outline-none focus-visible:text-cyan-300"
           >
             Retainer Plans
@@ -203,7 +203,7 @@
 
       <!-- PRIMARY CTA -->
       <a
-        href="#contact-cta"
+        href="#pricing"
         id="nav-contact-cta"
         aria-label="Book Custom Pipeline"
         class="group inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-cyan-300/20 bg-cyan-400 px-3.5 py-2.5 text-xs font-bold tracking-wide text-[#07111A] shadow-[0_0_18px_rgba(6,182,212,0.12)] transition-all duration-200 hover:-translate-y-0.5 hover:border-cyan-200 hover:bg-cyan-300 hover:shadow-[0_0_24px_rgba(6,182,212,0.25)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090D16] sm:px-4 sm:text-[13px]"
@@ -604,7 +604,7 @@
         <div class="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h2 class="text-2xl font-semibold tracking-tight sm:text-3xl">Live Extraction Sandbox</h2>
-            <p class="mt-2 max-w-2xl text-mute">Run the real engine against a public demo catalog, or bring your own URL and selectors.</p>
+            <p class="mt-2 max-w-2xl text-mute">Click a preset or paste any public catalog URL. WebTrack finds the items, titles and prices by itself, with no CSS selectors to type.</p>
           </div>
           <span class="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-gain/30 bg-gain/10 px-3 py-1.5 text-xs font-medium text-gain">
             <span class="live-dot h-1.5 w-1.5 rounded-full bg-gain text-gain"></span>
@@ -630,33 +630,28 @@
               </button>
             </div>
 
-            <div class="mt-6 grid gap-4 sm:grid-cols-2">
-              <label class="block sm:col-span-2">
-                <span class="text-sm text-mute">Target URL</span>
-                <input id="f-url" name="url" type="url" required placeholder="https://books.toscrape.com/" class="mt-1.5 w-full rounded-lg border border-slate-700 bg-obsidian px-3 py-2.5 font-mono text-sm text-ink placeholder:text-slate-600 focus:border-pulse focus:outline-none focus:ring-2 focus:ring-pulse/20" />
-              </label>
+            <div class="mt-6">
               <label class="block">
-                <span class="text-sm text-mute">Item CSS Selector</span>
-                <input id="f-item" name="item_selector" type="text" required placeholder="article.product_pod" class="mt-1.5 w-full rounded-lg border border-slate-700 bg-obsidian px-3 py-2.5 font-mono text-sm text-ink placeholder:text-slate-600 focus:border-pulse focus:outline-none focus:ring-2 focus:ring-pulse/20" />
-              </label>
-              <label class="block">
-                <span class="text-sm text-mute">Title Selector</span>
-                <input id="f-title" name="title_selector" type="text" required placeholder="h3 a" class="mt-1.5 w-full rounded-lg border border-slate-700 bg-obsidian px-3 py-2.5 font-mono text-sm text-ink placeholder:text-slate-600 focus:border-pulse focus:outline-none focus:ring-2 focus:ring-pulse/20" />
-              </label>
-              <label class="block sm:col-span-2">
                 <span class="flex flex-wrap items-center justify-between gap-2">
-                  <span class="text-sm text-mute">Price Selector</span>
+                  <span class="text-sm text-mute">Target URL</span>
                   <span class="whitespace-nowrap rounded-md border border-pulse/30 bg-pulse/10 px-2 py-0.5 text-xs font-medium text-pulse">Public Demo Capped at 2 Pages</span>
                 </span>
-                <input id="f-price" name="price_selector" type="text" required placeholder="p.price_color" class="mt-1.5 w-full rounded-lg border border-slate-700 bg-obsidian px-3 py-2.5 font-mono text-sm text-ink placeholder:text-slate-600 focus:border-pulse focus:outline-none focus:ring-2 focus:ring-pulse/20" />
+                <input id="f-url" name="url" type="url" required autocomplete="off" spellcheck="false" placeholder="https://books.toscrape.com/" aria-describedby="url-help" class="mt-1.5 w-full rounded-lg border border-slate-700 bg-obsidian px-3 py-2.5 font-mono text-sm text-ink placeholder:text-slate-600 focus:border-pulse focus:outline-none focus:ring-2 focus:ring-pulse/20" />
               </label>
+              <p id="url-help" class="mt-2 text-xs leading-relaxed text-slate-500">Or paste any public product or catalog URL above. WebTrack auto-detects repeating items &amp; prices.</p>
             </div>
 
-            <button id="run-btn" type="submit" class="btn btn-run mt-6 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-pulse px-5 py-3 text-sm font-semibold text-obsidian hover:bg-cyan-400 disabled:cursor-not-allowed disabled:bg-pulse/60 sm:w-auto">
-              <svg id="run-icon" class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>
-              <svg id="run-spinner" class="spinner hidden h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 3a9 9 0 1 0 9 9" stroke-linecap="round"/></svg>
-              <span class="run-label whitespace-nowrap">Run Live Extraction</span>
-            </button>
+            <div class="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+              <button id="run-btn" type="submit" class="btn btn-run inline-flex w-full items-center justify-center gap-2 rounded-lg bg-pulse px-5 py-3 text-sm font-semibold text-obsidian hover:bg-cyan-400 disabled:cursor-not-allowed disabled:bg-pulse/60 sm:w-auto">
+                <svg id="run-icon" class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>
+                <svg id="run-spinner" class="spinner hidden h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 3a9 9 0 1 0 9 9" stroke-linecap="round"/></svg>
+                <span class="run-label whitespace-nowrap">Run Live Extraction</span>
+              </button>
+              <span id="trials-badge" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full border border-slate-700 bg-obsidian px-3 py-1.5 font-mono text-xs text-mute" aria-live="polite">
+                <span id="trials-dot" class="h-1.5 w-1.5 rounded-full bg-gain"></span>
+                <span id="trials-text">Demo Trials: 3 of 3 remaining</span>
+              </span>
+            </div>
           </form>
 
           <!-- Execution progress -->
@@ -671,18 +666,35 @@
             <ol class="mt-6 space-y-5" id="steps">
               <li class="step flex items-start gap-3" data-state="idle">
                 <span class="step-dot mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-slate-600"></span>
-                <div><p class="step-label text-sm text-mute">1. Rendering Dynamic Page...</p><p class="mt-0.5 text-xs text-slate-500">Headless Chromium, JS executed, pagination followed</p></div>
+                <div><p class="step-label text-sm text-mute">1. Fetching &amp; Rendering Page...</p><p class="mt-0.5 text-xs text-slate-500">Headless Chromium, scripts run when the page needs them, pagination followed</p></div>
               </li>
               <li class="step flex items-start gap-3" data-state="idle">
                 <span class="step-dot mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-slate-600"></span>
-                <div><p class="step-label text-sm text-mute">2. Validating &amp; Cleaning Fields...</p><p class="mt-0.5 text-xs text-slate-500">Currency parsing, de-duplication, quarantine rules</p></div>
+                <div><p class="step-label text-sm text-mute">2. Auto-Detecting Repeating Cards &amp; Fields...</p><p class="mt-0.5 text-xs text-slate-500">DOM structure and JSON-LD scan</p></div>
               </li>
               <li class="step flex items-start gap-3" data-state="idle">
                 <span class="step-dot mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-slate-600"></span>
-                <div><p class="step-label text-sm text-mute">3. Building Styled Excel Report...</p><p class="mt-0.5 text-xs text-slate-500">Summary, price changes, clean records, quarantine</p></div>
+                <div><p class="step-label text-sm text-mute">3. Cleaning &amp; Validating Records...</p><p class="mt-0.5 text-xs text-slate-500">Price parsing, de-duplication, quarantine rules</p></div>
+              </li>
+              <li class="step flex items-start gap-3" data-state="idle">
+                <span class="step-dot mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-slate-600"></span>
+                <div><p class="step-label text-sm text-mute">4. Building Styled Excel Report...</p><p class="mt-0.5 text-xs text-slate-500">Demo file: Valid and Quarantined tabs. Retainers add Summary, New, Changed, Removed, Returned</p></div>
               </li>
             </ol>
-            <p class="mt-auto pt-6 text-xs leading-relaxed text-slate-500">Demo runs are rate-limited per IP. Production pipelines run on your schedule with no page cap.</p>
+
+            <div id="detected-card" class="mt-6 rounded-xl border border-slate-800 bg-obsidian/60 p-4">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-sm font-medium text-ink">Auto-Detected Structure</p>
+                <span id="det-js" class="font-mono text-[11px] text-slate-500">Waiting for a run</span>
+              </div>
+              <dl class="mt-3 space-y-2 text-xs">
+                <div class="flex items-center justify-between gap-3"><dt class="shrink-0 text-mute">Container</dt><dd class="min-w-0"><code id="det-item" class="block max-w-[14rem] truncate rounded-md border border-slate-700 bg-panel px-2 py-0.5 font-mono text-slate-300">&mdash;</code></dd></div>
+                <div class="flex items-center justify-between gap-3"><dt class="shrink-0 text-mute">Title</dt><dd class="min-w-0"><code id="det-title" class="block max-w-[14rem] truncate rounded-md border border-slate-700 bg-panel px-2 py-0.5 font-mono text-slate-300">&mdash;</code></dd></div>
+                <div class="flex items-center justify-between gap-3"><dt id="det-price-label" class="shrink-0 text-mute">Price / Value</dt><dd class="min-w-0"><code id="det-price" class="block max-w-[14rem] truncate rounded-md border border-slate-700 bg-panel px-2 py-0.5 font-mono text-slate-300">&mdash;</code></dd></div>
+                <div class="flex items-center justify-between gap-3"><dt class="shrink-0 text-mute">Mode</dt><dd><span id="det-mode" class="inline-block rounded-full border border-slate-700 px-2 py-0.5 text-slate-300">&mdash;</span></dd></div>
+              </dl>
+            </div>
+            <p class="mt-auto pt-6 text-xs leading-relaxed text-slate-500">Each visitor gets 3 free demo runs. Production pipelines run on your schedule with no page cap.</p>
           </aside>
         </div>
 
@@ -721,12 +733,12 @@
           <div class="mt-4 flex flex-col gap-4 rounded-2xl border border-gain/25 bg-gain/[0.06] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
             <div class="min-w-0">
               <p class="font-medium text-ink">Your deliverables are ready</p>
-              <p class="mt-0.5 text-sm text-mute">Summary · Price Changes · Clean Records · Quarantine</p>
+              <p class="mt-0.5 text-sm text-mute">Valid records · Quarantined rows</p>
             </div>
             <div class="flex flex-wrap gap-2">
               <a id="dl-xlsx" href="#" download class="btn inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-gain px-4 py-2.5 text-sm font-semibold text-obsidian hover:bg-emerald-400">
                 <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M6 10l6 6 6-6M5 20h14"/></svg>
-                Download 4-Tab Styled Excel .xlsx
+                Download Styled Excel .xlsx
               </a>
               <a id="dl-csv" href="#" download class="btn whitespace-nowrap rounded-lg border border-slate-700 bg-panel px-4 py-2.5 text-sm font-medium text-ink hover:border-slate-500">CSV</a>
               <a id="dl-json" href="#" download class="btn whitespace-nowrap rounded-lg border border-slate-700 bg-panel px-4 py-2.5 text-sm font-medium text-ink hover:border-slate-500">JSON</a>
@@ -759,7 +771,8 @@
     </section>
 
     <!-- ============ COMMERCIAL FOOTER ============ -->
-    <section id="contact-cta" class="scroll-mt-20 border-t border-slate-800/80">
+    <section id="pricing" class="scroll-mt-20 border-t border-slate-800/80">
+      <span id="contact-cta" class="scroll-mt-20 block h-0" aria-hidden="true"></span>
       <div class="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
         <h2 class="max-w-2xl text-2xl font-semibold tracking-tight sm:text-3xl">Turn this demo into a pipeline that runs itself</h2>
         <p class="mt-2 max-w-2xl text-mute">Fixed-scope engagements. You own the code, the data and the reports.</p>
@@ -823,7 +836,7 @@
 
   <footer class="border-t border-slate-800/80">
     <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-xs text-slate-500 sm:px-6 lg:px-8">
-      <p>© 2025 WebTrack. Public data only, robots.txt respected.</p>
+      <p>© 2025 WebTrack. Public data only.</p>
       <p class="font-mono">Playwright · SQLite · openpyxl</p>
     </div>
   </footer>
@@ -852,56 +865,74 @@
     'use strict';
 
     // ---------- Presets ----------
+    // A preset only fills the URL box. The server owns the selectors; a pasted URL is detected automatically.
     var PRESETS = {
-      ecommerce: {
-        url: 'https://books.toscrape.com/',
-        item_selector: 'article.product_pod',
-        title_selector: 'h3 a',
-        price_selector: 'p.price_color'
-      },
-      dynamic_js: {
-        url: 'https://quotes.toscrape.com/js/',
-        item_selector: 'div.quote',
-        title_selector: 'span.text',
-        price_selector: 'small.author'
-      }
+      ecommerce: { url: 'https://books.toscrape.com/' },
+      dynamic_js: { url: 'https://quotes.toscrape.com/js/' }
     };
+    var TRIAL_LIMIT = 3;
+    var TRIAL_KEY = 'webtrack_trials_used';
 
     var $ = function (id) { return document.getElementById(id); };
     var form = $('extract-form');
-    var fields = { url: $('f-url'), item_selector: $('f-item'), title_selector: $('f-title'), price_selector: $('f-price') };
+    var urlInput = $('f-url');
     var activePreset = null;
+    var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    function selectPreset(key) {
-      var p = PRESETS[key];
-      if (!p) return;
-      activePreset = key;
-      Object.keys(fields).forEach(function (k) { fields[k].value = p[k]; });
+    function markPreset(key) {
       document.querySelectorAll('.preset-pill').forEach(function (btn) {
         var on = btn.getAttribute('data-preset') === key;
         btn.classList.toggle('border-pulse', on);
         btn.classList.toggle('bg-pulse/10', on);
         btn.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
+    }
+    function selectPreset(key) {
+      var p = PRESETS[key];
+      if (!p) return;
+      activePreset = key;
+      urlInput.value = p.url;
+      markPreset(key);
       hideBanner();
     }
-
     document.querySelectorAll('.preset-pill').forEach(function (btn) {
       btn.addEventListener('click', function () { selectPreset(btn.getAttribute('data-preset')); });
     });
-    // Editing a field by hand turns the run into a custom one
-    Object.keys(fields).forEach(function (k) {
-      fields[k].addEventListener('input', function () {
-        if (!activePreset) return;
-        var p = PRESETS[activePreset];
-        if (fields[k].value !== p[k]) {
-          activePreset = null;
-          document.querySelectorAll('.preset-pill').forEach(function (b) {
-            b.classList.remove('border-pulse', 'bg-pulse/10'); b.setAttribute('aria-pressed', 'false');
-          });
-        }
-      });
+    // Typing a different URL turns the run into an automatic one
+    urlInput.addEventListener('input', function () {
+      if (activePreset && urlInput.value.trim() !== PRESETS[activePreset].url) {
+        activePreset = null;
+        markPreset(null);
+      }
     });
+
+    // ---------- Demo trials (3 free runs per visitor; the server is the authority) ----------
+    var memoryUsed = 0;
+    function trialsUsed() {
+      var stored = 0;
+      try { stored = parseInt(localStorage.getItem(TRIAL_KEY), 10) || 0; } catch (e) { stored = 0; }
+      return Math.min(TRIAL_LIMIT, Math.max(memoryUsed, stored, 0));
+    }
+    function setTrialsUsed(n) {
+      memoryUsed = Math.min(TRIAL_LIMIT, Math.max(0, n));
+      try { localStorage.setItem(TRIAL_KEY, String(memoryUsed)); } catch (e) { /* storage blocked: memory still counts */ }
+    }
+    function trialsLeft() { return TRIAL_LIMIT - trialsUsed(); }
+    function idleLabel() { return trialsLeft() > 0 ? 'Run Live Extraction' : 'Unlock Unlimited Runs \u2014 View Plans'; }
+    function renderTrials() {
+      var left = trialsLeft();
+      $('trials-text').textContent = 'Demo Trials: ' + left + ' of ' + TRIAL_LIMIT + ' remaining';
+      $('trials-dot').className = 'h-1.5 w-1.5 rounded-full ' + (left === 0 ? 'bg-red-400' : left === 1 ? 'bg-amber-300' : 'bg-gain');
+      if (!runBtn.disabled) runBtn.querySelector('.run-label').textContent = idleLabel();
+    }
+    function syncTrialsFromServer(remaining) {
+      if (typeof remaining === 'number') setTrialsUsed(TRIAL_LIMIT - remaining);
+      renderTrials();
+    }
+    function scrollToPricing() {
+      var el = $('pricing');
+      if (el) el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+    }
 
     // ---------- Alert banner ----------
     var banner = $('alert-banner');
@@ -936,10 +967,11 @@
       clearTimers();
       startedAt = performance.now();
       setStep(0);
+      clearDetected();
       bar.style.width = '6%';
       statusEl.textContent = 'Running';
       statusEl.className = 'font-mono text-xs text-pulse';
-      var plan = [[600, '22%'], [1300, '38%', 1], [2200, '56%'], [2900, '72%', 2], [4000, '84%'], [6000, '90%']];
+      var plan = [[600, '14%'], [2200, '30%', 1], [4200, '52%'], [5600, '68%', 2], [7000, '82%', 3], [10000, '90%']];
       plan.forEach(function (p) {
         timers.push(setTimeout(function () { bar.style.width = p[1]; if (p[2] !== undefined) setStep(p[2]); }, p[0]));
       });
@@ -947,7 +979,7 @@
     function finishProgress(ok) {
       clearTimers();
       if (ok) {
-        setStep(3);
+        setStep(steps.length);
         bar.style.width = '100%';
         bar.classList.replace('bg-pulse', 'bg-gain');
         statusEl.textContent = 'Complete';
@@ -967,31 +999,28 @@
       runBtn.setAttribute('aria-busy', busy ? 'true' : 'false');
       $('run-icon').classList.toggle('hidden', busy);
       $('run-spinner').classList.toggle('hidden', !busy);
-      runBtn.querySelector('.run-label').textContent = busy ? 'Extracting…' : 'Run Live Extraction';
+      runBtn.querySelector('.run-label').textContent = busy ? 'Extracting…' : idleLabel();
     }
 
     // ---------- Submit ----------
     function validate(payload) {
+      if (payload.preset) return null;
       try {
         var u = new URL(payload.url);
         if (!/^https?:$/.test(u.protocol)) return 'Target URL must start with http:// or https://';
       } catch (e) { return 'Enter a full Target URL, e.g. https://books.toscrape.com/'; }
-      if (!payload.item_selector) return 'Item CSS Selector is required.';
-      if (!payload.title_selector) return 'Title Selector is required.';
-      if (!payload.price_selector) return 'Price Selector is required.';
       return null;
     }
 
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       hideBanner();
-      var payload = {
-        preset: activePreset || 'custom',
-        url: fields.url.value.trim(),
-        item_selector: fields.item_selector.value.trim(),
-        title_selector: fields.title_selector.value.trim(),
-        price_selector: fields.price_selector.value.trim()
-      };
+      if (trialsLeft() <= 0) {
+        showBanner('info', 'All 3 free demo trials have been used', 'Choose a plan below to run unlimited extractions.');
+        scrollToPricing();
+        return;
+      }
+      var payload = activePreset ? { preset: activePreset } : { url: urlInput.value.trim() };
       var invalid = validate(payload);
       if (invalid) { showBanner('error', 'Check the form', invalid); return; }
       run(payload);
@@ -1011,13 +1040,20 @@
         if (res.status === 429) {
           var retry = res.headers.get('Retry-After');
           finishProgress(false);
-          showBanner('warn', 'Demo rate limit reached',
-            (errorText(body) || 'The public sandbox allows a few runs per hour.') + (retry ? ' Try again in ' + formatRetry(retry) + '.' : ' Try again shortly, or book a custom pipeline for unlimited runs.'));
+          if (/free demo trials/i.test(errorText(body))) {
+            setTrialsUsed(TRIAL_LIMIT);
+            renderTrials();
+            showBanner('warn', 'All 3 free demo trials have been used', errorText(body));
+            scrollToPricing();
+          } else {
+            showBanner('warn', 'The demo is busy', (errorText(body) || 'Too many runs right now.') + (retry ? ' Try again in ' + formatRetry(retry) + '.' : ''));
+          }
           return;
         }
         if (res.status === 400 || res.status === 422) {
           finishProgress(false);
-          showBanner('error', 'Request could not be validated', errorText(body) || 'One of the URL or selector fields was rejected by the engine.');
+          showBanner('error', res.status === 422 ? 'No items found on that page' : 'Request could not be validated',
+            errorText(body) || 'The engine could not use that URL.');
           return;
         }
         if (res.status === 404 || res.status === 405) { return completeRun(sampleRun(payload), true); }
@@ -1057,7 +1093,9 @@
         valid: valid,
         quarantined: num(s.quarantined, s.skipped, s.quarantined_skipped, Math.max(total - valid, 0)),
         duration: num(s.duration_s, s.duration, s.run_duration, 0),
-        rows: rows
+        rows: rows,
+        detected: data.detected_selectors || null,
+        trialsRemaining: (typeof data.trials_remaining === 'number') ? data.trials_remaining : null
       };
     }
     function num() { for (var i = 0; i < arguments.length; i++) { var v = arguments[i]; if (v !== undefined && v !== null && !isNaN(Number(v))) return Number(v); } return 0; }
@@ -1065,6 +1103,7 @@
     function completeRun(data, isSample) {
       var d = normalize(data);
       var elapsed = performance.now() - startedAt;
+      if (!isSample && d.trialsRemaining !== null) syncTrialsFromServer(d.trialsRemaining);
       // Let the progress read as finished before the dashboard appears.
       setTimeout(function () {
         finishProgress(true);
@@ -1091,7 +1130,8 @@
 
       var anyNumeric = d.rows.some(function (r) { return parsePrice(r.price) !== null; });
       $('value-col').textContent = anyNumeric ? 'Price' : 'Value';
-      $('table-count').textContent = 'Showing ' + d.rows.length + ' of ' + d.valid.toLocaleString() + ' records';
+      $('table-count').textContent = d.rows.length + ' rows · ' + d.valid.toLocaleString() + ' valid · ' + d.quarantined.toLocaleString() + ' quarantined';
+      renderDetected(d.detected);
 
       var tbody = $('results-body');
       tbody.innerHTML = '';
@@ -1115,7 +1155,25 @@
         k.classList.remove('reveal'); void k.offsetWidth;
         k.classList.add('reveal'); k.style.animationDelay = (i * 50) + 'ms';
       });
-      results.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+      results.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+    }
+
+    // ---------- Auto-detected structure (selectors come from the page, so they are only ever shown as text) ----------
+    var MODE_LABELS = { auto_dom: 'Auto-Detected', json_ld: 'JSON-LD', preset: 'Preset', manual: 'Manual' };
+    function clearDetected() {
+      ['det-item', 'det-title', 'det-price', 'det-mode'].forEach(function (id) { $(id).textContent = '\u2014'; $(id).removeAttribute('title'); });
+      $('det-price-label').textContent = 'Price / Value';
+      $('det-js').textContent = 'Waiting for a run';
+    }
+    function renderDetected(det) {
+      if (!det) { clearDetected(); return; }
+      var put = function (id, value) { $(id).textContent = value || '\u2014'; $(id).title = value || ''; };
+      put('det-item', det.item_selector);
+      put('det-title', det.title_selector);
+      put('det-price', det.price_selector);
+      $('det-price-label').textContent = det.value_is_price === false ? 'Value (text)' : 'Price';
+      $('det-mode').textContent = MODE_LABELS[det.source] || 'Auto-Detected';
+      $('det-js').textContent = det.javascript_rendered ? 'Rendered with JavaScript' : 'Static page';
     }
 
     function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -1125,10 +1183,12 @@
       var m = String(v).replace(/,/g, '').match(/-?\d+(\.\d+)?/);
       return m && /[£$€¥]|^\s*-?\d/.test(String(v)) ? parseFloat(m[0]) : null;
     }
+    var CURRENCY_SYMBOLS = { GBP: '£', USD: '$', EUR: '€', JPY: '¥', INR: '₹', NGN: '₦' };
     function priceCell(r) {
-      var p = parsePrice(r.price);
-      if (p === null) return '<span class="text-mute">' + esc(r.price || '—') + '</span>';
-      var cur = r.currency || (String(r.price).match(/[£$€¥]/) || ['£'])[0];
+      var raw = (r.price_raw !== undefined && r.price_raw !== null) ? r.price_raw : r.price;
+      var p = (typeof r.price === 'number') ? r.price : parsePrice(r.price);
+      if (p === null || p === undefined) return '<span class="text-mute">' + esc(raw || '—') + '</span>';
+      var cur = r.currency ? (CURRENCY_SYMBOLS[r.currency] || r.currency + ' ') : ((String(raw).match(/[£$€¥]/) || [''])[0]);
       var prev = parsePrice(r.previous_price);
       var dropped = prev !== null && p < prev;
       return '<span class="inline-flex items-baseline gap-2 font-mono">' +
@@ -1157,7 +1217,8 @@
         price_increase: ['Increase', 'border-red-500/30 text-red-300'],
         new: ['New', 'border-pulse/30 text-pulse'],
         unchanged: ['Unchanged', 'border-slate-700 text-mute'],
-        valid: ['Valid', 'border-slate-700 text-mute']
+        valid: ['Valid', 'border-slate-700 text-mute'],
+        quarantined: ['Quarantined', 'border-amber-400/30 text-amber-300']
       };
       var m = map[s] || [s, 'border-slate-700 text-mute'];
       return '<span class="whitespace-nowrap rounded-full border px-2 py-0.5 text-xs ' + m[1] + '">' + esc(m[0]) + '</span>';
@@ -1170,6 +1231,7 @@
         return {
           run_id: 'demo_' + Date.now().toString(36),
           stats: { total_items: 20, valid_records: 20, quarantined: 0, duration_s: 4.21 },
+          detected_selectors: { source: 'preset', item_selector: 'div.quote', title_selector: 'span.text', price_selector: 'small.author', value_is_price: false, javascript_rendered: true },
           rows: [
             { title: '“The world as we have created it is a process of our thinking.”', price: 'Albert Einstein', status: 'new' },
             { title: '“It is our choices, Harry, that show what we truly are.”', price: 'J.K. Rowling', status: 'new' },
@@ -1187,6 +1249,7 @@
       return {
         run_id: 'demo_' + Date.now().toString(36),
         stats: { total_items: 40, valid_records: 38, quarantined: 2, duration_s: 6.84 },
+        detected_selectors: { source: 'auto_dom', item_selector: 'article.product_pod', title_selector: 'h3 a', price_selector: 'p.price_color', value_is_price: true, javascript_rendered: false },
         rows: [
           { title: 'A Light in the Attic', price: '£41.42', previous_price: '£51.77', status: 'price_drop' },
           { title: 'Starving Hearts (Triangular Trade Trilogy, #1)', price: '£13.99', previous_price: '£15.99', status: 'price_drop' },
@@ -1242,12 +1305,13 @@
 
     // ---------- Init ----------
     selectPreset('ecommerce');
+    renderTrials();
 
     // Optional preview hook: lets a host page open the dashboard in a given state.
     var previewState = window.__SP_PREVIEW_STATE;
     if (previewState === 'results') { startedAt = performance.now() - 5000; completeRun(sampleRun(PRESETS.ecommerce), true); }
-    if (previewState === 'rate-limited') { showBanner('warn', 'Demo rate limit reached', 'The public sandbox allows 3 runs per hour. Try again in 14 min.'); }
-    if (previewState === 'validation-error') { showBanner('error', 'Request could not be validated', 'item_selector matched 0 elements on the first page.'); }
+    if (previewState === 'rate-limited') { showBanner('warn', 'All 3 free demo trials have been used', 'Choose a plan below to run unlimited extractions.'); }
+    if (previewState === 'validation-error') { showBanner('error', 'No items found on that page', 'Could not find a repeating list of items on that page.'); }
   })();
   </script>
 </body>

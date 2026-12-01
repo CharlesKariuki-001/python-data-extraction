@@ -1,4 +1,4 @@
-# WebTrack (`python-data-extraction`)
+# SentinelPulse (`python-data-extraction`)
 
 ![tests](https://github.com/CharlesKariuki-001/python-data-extraction/actions/workflows/tests.yml/badge.svg)
 
@@ -38,7 +38,8 @@ day a competitor drops a price is worth paying for every month. This is a portfo
 6. **Scheduled cloud operations** (`deploy/`). Two-repo GitHub Actions setup with a state branch, a watchdog,
    and an outside dead-man's-switch ping that alarms you if the robot stops running at all.
 7. **A live-demo web dashboard** (`web_ui.py`, `templates/index.html`, `Dockerfile`). A FastAPI server with a
-   Tailwind-styled page, a hard two-page cap, per-visitor rate limits and downloads as Excel, CSV and JSON.
+   Tailwind-styled page: paste a public catalog URL, get Excel, CSV and JSON files, with a two-page cap,
+   free-trial limits per visitor and address checks.
 
 ## Requirements
 
@@ -79,7 +80,9 @@ receives, every chat message and the robot's diary. Day 2 looks like this to the
 
 On day 3 the shop redesigns its pages and the tool finds nothing. It does **not** announce that all 12 products
 were removed. It holds the removals back, tells the client the check could not be trusted, messages you, and
-leaves yesterday's good files in place. The full walk-through is in [`docs/CASE_STUDY.md`](docs/CASE_STUDY.md).
+leaves yesterday's good files in place. The full walk-through is in [`docs/CASE_STUDY.md`](docs/CASE_STUDY.md); how every piece works is in
+[`docs/MASTER_GUIDE.md`](docs/MASTER_GUIDE.md), and testing a real site step by step is in
+[`docs/CLIENT_PLAYBOOK.md`](docs/CLIENT_PLAYBOOK.md).
 The demo never touches a folder it did not make and never contacts a real webhook. Use `--format discord` for
 Discord-style messages and `--force` to run it again.
 
@@ -110,7 +113,6 @@ One command line, `python -m src COMMAND`. The older `python -m src.main --confi
 | Command | What it does |
 |---|---|
 | `demo` | A 60-second tour on a pretend shop, with sample files for a client. |
-| `save-session` | open a headed browser to capture an authorized portal session |
 | `validate PATH...` | Check configs (and clashes between them) without scraping or sending anything. |
 | `run --config FILE` | Run one site. Takes every flag of the single-site command (see below). |
 | `run-all PATH...` | Run every site in a folder, one after another, and print one summary. |
@@ -119,13 +121,11 @@ One command line, `python -m src COMMAND`. The older `python -m src.main --confi
 | `test-alert CONFIG` | Send a test message (or `--heartbeat` for a sample weekly message) through the webhook. |
 | `ci-env` | Hand secrets to a scheduled run safely: masked in logs, only names the configs use. |
 | `state-check DIR` | Inspect the saved notebooks before a scheduled run stores them. |
+| `save-session CONFIG` | Log in once by hand in a visible browser and save the session, for a portal where the client gave you an account. Needs a `session:` block. |
 
 Useful `run-all` options: `--only NAME`, `--skip NAME`, `--delay SECONDS`, `--no-alerts`, `--show-alert`,
 `--no-track`, `--log FILE`, `--ops-webhook-env NAME`, `--ops-format slack|discord|generic`, `--state-dir DIR`,
 `--ping-env NAME`. `python -m src COMMAND --help` lists everything.
-
-To save a login for a portal where a client gave you an account, run
-`python -m src.browser save-session CONFIG` (see "Self-healing and deep extraction" below).
 
 ## What a run does
 
@@ -235,37 +235,40 @@ mode: http_fast                                   # no browser: plain HTTP, seve
   (see "It will not cry wolf" above).
 - The run report lists what happened as warnings: `selector_fallback_used`, `structured_data_fallback_used`,
   `block_detected`, `xhr_capture_empty`, `action_failed`, `session_expired`.
-- Create a saved login with `python -m src.browser save-session CONFIG`. It opens a visible browser, you log in
-  yourself (including any second step) and press Enter. The file goes in `sessions/`, which is kept out of Git.
+- Create a saved login with `python -m src save-session CONFIG`. It opens a visible browser, you log in yourself
+  (including any second step) and press Enter. The file goes in `sessions/`, which is kept out of Git.
 - Proxy URLs may hold credentials only as `${ENV_VAR}` placeholders; a literal password in the YAML is an error.
 - `mode: http_fast` cannot use `pre_extract_actions` or `wait_selector` (they need a browser). It reads HTML with
   beautifulsoup4 (or selectolax), and JSON endpoints use `xhr_capture` and need neither.
 - Prices from JSON-LD (`12.50`) can look different from page text (`$12.50`), which can show up as a price change
   after a fallback run. The warning is the cue to review it.
 
-## Live-demo web dashboard
+## The web demo (`src/web_ui.py`)
+
+A small FastAPI app with a single page (`templates/index.html`, styled by `static/style.css`). A visitor pastes a
+public catalog URL, or clicks one of two presets, and gets an Excel, CSV and JSON file. Nobody types CSS selectors:
+the app finds the repeating items itself (JSON-LD product data first, then repeating page structure) and shows
+what it found.
+
+- **Free trials.** Each visitor IP gets 3 runs per 24 hours (`DEMO_TRIAL_WINDOW_HOURS`). A 4th run returns HTTP 429
+  with the message "All 3 free demo trials have been used. Choose a plan below to run unlimited extractions."
+  Counts are kept in memory, so they reset when the server restarts. A failed attempt also uses a trial.
+- **Limits.** At most 2 pages per run, public addresses only (private, local and metadata addresses are refused,
+  also for every request the browser makes), formula-safe exports, download links tied to a random run id.
+- **JavaScript pages.** The `dynamic_js` preset always renders with JavaScript. For a pasted URL the app reads the
+  plain page first and retries with JavaScript only when nothing is found (`DEMO_AUTO_JS_FALLBACK=0` turns that off).
+  `DEMO_ENABLE_JS=1` makes every run render with JavaScript.
+- **Catalogs without prices.** For pages such as quotes, the second field is shown as a text value instead of a price.
+- **Docker.** Copy `static/` and `templates/` into the image next to `src/`. The included `Dockerfile` builds the image.
+- It is a **separate, simplified wrapper** for showing the idea quickly: it does not use the notebook, alerts or
+  scheduled runs described above. Run exactly one worker, because the trial counts live in memory.
+
+Run it locally with `uvicorn src.web_ui:app --reload --port 7860` (it needs `fastapi` and `uvicorn` on top of
+`requirements.txt`), then open http://localhost:7860. To host it:
 
 ```bash
-pip install fastapi uvicorn
-uvicorn src.web_ui:app --reload --port 7860        # then open http://localhost:7860
-```
-
-A dashboard (`templates/index.html`, served by `src/web_ui.py`) where a visitor picks a preset or enters a public
-page and gets a capped two-page demo with downloadable Excel, CSV and JSON files. It is a **separate, simplified
-wrapper** for showing the idea quickly: it does not use the notebook, alerts or scheduled runs described above.
-
-- A run never visits more than 2 pages, whatever the request says.
-- Each visitor can start 6 runs an hour, and the server has a global ceiling.
-- Addresses that point to localhost, private networks or cloud metadata are refused, and the browser re-checks
-  every request it makes, including redirects.
-- JavaScript on the target page is off unless `DEMO_ENABLE_JS=1` is set. Results are deleted after an hour.
-- Run exactly **one** worker, because the rate limiter keeps its counts in memory.
-
-To host it, build the included `Dockerfile` (Render and Hugging Face Spaces both accept it):
-
-```bash
-docker build -t webtrack .
-docker run --rm -p 7860:7860 webtrack
+docker build -t sentinelpulse .
+docker run --rm -p 7860:7860 sentinelpulse
 ```
 
 ## Looking after many sites
@@ -335,7 +338,7 @@ src/
   fleet.py            many sites: validation, clash detection, running, summary
   config.py           YAML schema and validation (Pydantic, unknown keys are errors)
   extractor.py        Playwright scraping, pagination, record validation
-  healer.py           fallback selectors, JSON-LD fallback, block-page detection
+  healer.py           fallback selectors, JSON-LD product reading, block-page detection
   actions_and_xhr.py  pre-extract actions (scroll/click/wait) and background JSON capture
   fast_http.py        plain-HTTP engine for mode: http_fast
   browser.py          browser setup, resource blocking, saved logins, proxy pool
@@ -354,12 +357,13 @@ src/
   oncall.py           messages to you, and the outside ping
   ci.py               secrets hand-over and state checks for scheduled runs
   demo.py             the 60-second tour
-  web_ui.py           FastAPI live-demo server: rate limits, address checks, Excel/CSV/JSON downloads
-templates/
-  index.html          the live-demo dashboard page (Tailwind)
-Dockerfile            image for hosting the web dashboard
+  web_ui.py           the public web demo (FastAPI): paste a URL, items and prices are found automatically
+templates/            index.html, the web demo page
+static/               style.css, the web demo styling
+Dockerfile            image for hosting the web demo
 deploy/               GitHub Actions workflows, state scripts, private-repo template, setup guide
-docs/                 the case study and the master guide
+docs/                 the case study, the master guide, the client playbook
+scripts/              simulate_day2.py (practice helper for the playbook)
 configs/              quotes_demo.yaml, example_price_tracking.yaml (template)
 tests/                see below
 ```

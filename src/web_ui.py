@@ -9,9 +9,13 @@ Endpoints
     POST /api/demo-run              run one capped demo extraction, return stats + records + download links
     GET  /api/download/{id}/{fmt}   stream the xlsx / csv / json produced by a run
 
+A visitor never types a CSS selector. They click a preset or paste one URL; when no selectors are sent the server
+looks at the page and finds the repeating items, their titles and their prices by itself
+(`auto_detect_selectors`: embedded JSON-LD first, then repeating-card clustering with BeautifulSoup).
+
 Safety rules enforced here (every one of them is covered by tests/test_web_ui.py):
     * a demo run never visits more than MAX_PAGES (2) pages, whatever the request says;
-    * each client IP may start 6 runs per hour (HTTP 429), and the whole server has a global ceiling;
+    * each client IP gets MAX_DEMO_TRIALS (3) free runs (HTTP 429 after that), and the whole server has a ceiling;
     * custom URLs must be public http(s) addresses: localhost, private LAN ranges, link-local and cloud
       metadata addresses are refused (HTTP 400), and the browser re-checks every request it makes,
       including redirects, with the same rules;
@@ -35,10 +39,11 @@ import threading
 import time
 import uuid
 from collections import deque
-from dataclasses import dataclass
+from contextlib import suppress
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
 from fastapi import FastAPI, HTTPException, Request
@@ -47,6 +52,8 @@ from fastapi.staticfiles import StaticFiles
 from openpyxl import Workbook
 from openpyxl.styles import Font
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from src.healer import extract_jsonld_blocks, find_products, flatten_product
 
 logger = logging.getLogger("web_ui")
 
@@ -63,12 +70,19 @@ def _env_int(name: str, default: int, minimum: int = 1) -> int:
 
 MAX_PAGES = 2                                   # hard cap for every web demo run; never read from a request
 MAX_ITEMS_PER_PAGE = 200
-RATE_LIMIT_RUNS = 6                             # runs per IP per window
-RATE_LIMIT_WINDOW_S = 3600
+MAX_DEMO_TRIALS = 3                             # free runs per visitor IP; never read from a request
+RATE_LIMIT_RUNS = MAX_DEMO_TRIALS               # (older name, kept for readers of the tests)
+RATE_LIMIT_WINDOW_S = _env_int("DEMO_TRIAL_WINDOW_HOURS", 24) * 3600
+GLOBAL_WINDOW_S = 3600
 GLOBAL_RUNS_PER_WINDOW = _env_int("DEMO_GLOBAL_RUNS_PER_HOUR", 120)
+TRIALS_EXHAUSTED_MESSAGE = (
+    "All 3 free demo trials have been used. Choose a plan below to run unlimited extractions.")
 MAX_CONCURRENT_RUNS = _env_int("DEMO_MAX_CONCURRENT_RUNS", 2)
 TRUSTED_PROXY_HOPS = _env_int("TRUSTED_PROXY_HOPS", 1, minimum=0)
 ENABLE_PAGE_JS = os.environ.get("DEMO_ENABLE_JS", "0") == "1"
+# Auto-detect mode reads the page without scripts first; if that finds no repeating items it tries once more with
+# scripts on (many catalogs are built in the browser). Set DEMO_AUTO_JS_FALLBACK=0 to forbid that second try.
+AUTO_JS_FALLBACK = os.environ.get("DEMO_AUTO_JS_FALLBACK", "1") == "1"
 
 RUNS_ROOT = Path(os.environ.get("WEB_RUNS_DIR", "/tmp/web_runs"))
 RUN_TTL_SECONDS = 3600
@@ -76,6 +90,8 @@ MAX_STORED_RUNS = 200
 TEMPLATE_PATH = Path(__file__).resolve().parent.parent / "templates" / "index.html"
 
 NAV_TIMEOUT_MS = 15_000
+JS_SETTLE_MS = 8_000                            # how long a script-built page may take to show its items
+MAX_HTML_CHARS = 2_000_000                      # larger pages are cut before the detector reads them
 RUN_DEADLINE_S = 45
 MAX_URL_LENGTH = 2048
 MAX_SELECTOR_LENGTH = 300
@@ -97,6 +113,8 @@ class Preset:
     item_selector: str
     title_selector: str
     price_selector: str
+    enable_js: bool = False                         # True: always render with scripts, whatever DEMO_ENABLE_JS says
+    value_is_price: bool = True                     # False: the second field is plain text (an author), not a price
 
 
 # Public practice sites that exist for scraping demos. Add your own entries here; the keys are the
@@ -104,7 +122,10 @@ class Preset:
 PRESETS: Dict[str, Preset] = {
     "books": Preset("https://books.toscrape.com/", "article.product_pod", "h3 a", "p.price_color"),
     "ecommerce": Preset("https://books.toscrape.com/", "article.product_pod", "h3 a", "p.price_color"),
-    "dynamic_js": Preset("https://toscrape.com", "div.quote", "span.text", "small.author"),
+    # This catalog is drawn by a script, so it is always rendered with JavaScript on. It has no prices; the
+    # second field is the author, kept as text.
+    "dynamic_js": Preset("https://quotes.toscrape.com/js/", "div.quote", "span.text", "small.author",
+                         enable_js=True, value_is_price=False),
     "laptops": Preset(
         "https://webscraper.io/test-sites/e-commerce/static/computers/laptops",
         "div.thumbnail", "a.title", "h4.price",
@@ -265,13 +286,22 @@ class RateLimiter:
         if len(self._hits) >= self._max_keys:           # still full: drop the key that was quiet the longest
             del self._hits[min(self._hits, key=lambda k: self._hits[k][-1])]
 
+    def used(self, key: str) -> int:
+        """How many attempts this key currently has inside the window."""
+        cutoff = self._clock() - self._window
+        with self._lock:
+            queue = self._hits.get(key)
+            if not queue:
+                return 0
+            return sum(1 for stamp in queue if stamp > cutoff)
+
     def reset(self) -> None:
         with self._lock:
             self._hits.clear()
 
 
 ip_limiter = RateLimiter(RATE_LIMIT_RUNS, RATE_LIMIT_WINDOW_S)
-global_limiter = RateLimiter(GLOBAL_RUNS_PER_WINDOW, RATE_LIMIT_WINDOW_S)
+global_limiter = RateLimiter(GLOBAL_RUNS_PER_WINDOW, GLOBAL_WINDOW_S)
 _run_slots = threading.BoundedSemaphore(MAX_CONCURRENT_RUNS)
 
 
@@ -289,14 +319,12 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def enforce_rate_limit(ip: str) -> None:
+def enforce_rate_limit(ip: str) -> int:
+    """Count this attempt. Raises HTTP 429 when the visitor has used all free trials (or the server is busy).
+    Returns how many free trials the visitor has left after this one."""
     allowed, retry = ip_limiter.hit(ip)
     if not allowed:
-        raise HTTPException(
-            status_code=429,
-            detail=f"Demo limit reached ({RATE_LIMIT_RUNS} runs per hour). Please try again later.",
-            headers={"Retry-After": str(retry)},
-        )
+        raise HTTPException(status_code=429, detail=TRIALS_EXHAUSTED_MESSAGE, headers={"Retry-After": str(retry)})
     allowed, retry = global_limiter.hit("all")
     if not allowed:
         raise HTTPException(
@@ -304,6 +332,7 @@ def enforce_rate_limit(ip: str) -> None:
             detail="The demo is very busy right now. Please try again later.",
             headers={"Retry-After": str(retry)},
         )
+    return max(0, MAX_DEMO_TRIALS - ip_limiter.used(ip))
 
 
 # ------------------------------------------------------------- run id and files
@@ -373,6 +402,7 @@ _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
 class DemoRunRequest(BaseModel):
+    """What the dashboard sends. The three selectors are optional: leave them out and the server finds them."""
     model_config = ConfigDict(extra="ignore")       # a client-sent max_pages (or anything else) is ignored
 
     preset: Optional[str] = Field(default=None, max_length=64)
@@ -393,10 +423,18 @@ class DemoRunRequest(BaseModel):
 @dataclass(frozen=True)
 class ExtractionSpec:
     url: str
-    item_selector: str
-    title_selector: str
-    price_selector: str
+    item_selector: Optional[str]                    # None means "find them for me" (auto-detection)
+    title_selector: Optional[str]
+    price_selector: Optional[str]
     max_pages: int
+    enable_js: bool = False
+    value_is_price: bool = True
+    next_selector: Optional[str] = None
+    source: str = "manual"                          # preset | manual | auto_dom | json_ld
+
+    @property
+    def needs_detection(self) -> bool:
+        return not self.item_selector
 
 
 def _clean_selector(value: Optional[str], label: str) -> str:
@@ -410,24 +448,33 @@ def _clean_selector(value: Optional[str], label: str) -> str:
 
 
 def build_spec(payload: DemoRunRequest) -> ExtractionSpec:
-    """Turn the request into a checked spec. Presets are fixed server-side; custom URLs are validated."""
+    """Turn the request into a checked spec. Presets are fixed server-side; custom URLs are validated.
+    A custom URL with no selectors is accepted and detected later; selectors are all-or-nothing."""
     name = (payload.preset or "custom").lower()
     if name != "custom":
         preset = PRESETS.get(name)
         if preset is None:
             raise DemoRunError(400, "Unknown preset. Choose one of: " + ", ".join(sorted(PRESETS)) + ", custom.")
-        return ExtractionSpec(preset.url, preset.item_selector, preset.title_selector,
-                              preset.price_selector, MAX_PAGES)
+        return ExtractionSpec(preset.url, preset.item_selector, preset.title_selector, preset.price_selector,
+                              MAX_PAGES, enable_js=preset.enable_js or ENABLE_PAGE_JS,
+                              value_is_price=preset.value_is_price, source="preset")
     try:
         url = validate_public_url(payload.url or "")
     except UnsafeURLError as exc:
         raise DemoRunError(400, f"That URL is not allowed: {exc}") from exc
+    given = [payload.item_selector, payload.title_selector, payload.price_selector]
+    if not any(given):
+        return ExtractionSpec(url, None, None, None, MAX_PAGES, enable_js=ENABLE_PAGE_JS, source="auto_dom")
+    if not all(given):
+        raise DemoRunError(400, "Send all three selectors, or none and let the server detect them.")
     return ExtractionSpec(
         url=url,
         item_selector=_clean_selector(payload.item_selector, "Item selector"),
         title_selector=_clean_selector(payload.title_selector, "Title selector"),
         price_selector=_clean_selector(payload.price_selector, "Price selector"),
         max_pages=MAX_PAGES,
+        enable_js=ENABLE_PAGE_JS,
+        source="manual",
     )
 
 
@@ -468,9 +515,18 @@ def _make_route_guard():
     return guard
 
 
-def _find_next_url(page) -> Optional[str]:
+def _find_next_url(page, next_selector: Optional[str] = None) -> Optional[str]:
     """The next page's address if the page has an obvious next link on the same site, else None."""
-    link = page.query_selector(NEXT_LINK_SELECTOR)
+    selectors = [next_selector] if next_selector else []
+    selectors.append(NEXT_LINK_SELECTOR)
+    link = None
+    for selector in selectors:
+        try:
+            link = page.query_selector(selector)
+        except Exception:                               # a detected selector that the browser dislikes is skipped
+            link = None
+        if link is not None:
+            break
     if link is None:
         return None
     href = (link.get_attribute("href") or "").strip()
@@ -498,43 +554,88 @@ _COLLECT_JS = """(elements, args) => elements.slice(0, args.limit).map((el) => {
 _SELECTOR_PROBLEM_HINTS = ("not a valid selector", "syntaxerror", "unexpected token", "invalid selector")
 
 
-def extract_items(spec: ExtractionSpec) -> List[RawItem]:
-    """Open the page(s) in headless Chromium and read the title and price of every item.
-
-    Visits at most spec.max_pages pages. JavaScript on the target page is off unless DEMO_ENABLE_JS=1, so the
-    demo only reads the static page. The browser flag --no-sandbox is needed inside most containers and is
-    acceptable here because the container is the isolation boundary and no page script runs by default.
-    """
+def _load_playwright():
+    """(sync_playwright, Error, TimeoutError), imported lazily so the module works without a browser installed."""
     try:
         from playwright.sync_api import Error as PlaywrightError
         from playwright.sync_api import TimeoutError as PlaywrightTimeout
         from playwright.sync_api import sync_playwright
     except ImportError as exc:
         raise DemoRunError(503, "The browser engine is not available on this server.") from exc
+    return sync_playwright, PlaywrightError, PlaywrightTimeout
 
+
+def _new_page(playwright, enable_js: bool):
+    """A headless Chromium page behind the request guard. The caller must close the returned browser."""
+    browser = playwright.chromium.launch(
+        headless=True, args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"])
+    try:
+        context = browser.new_context(
+            user_agent=USER_AGENT, java_script_enabled=enable_js, accept_downloads=False,
+            service_workers="block", viewport={"width": 1280, "height": 800})
+        context.route("**/*", _make_route_guard())
+        page = context.new_page()
+        page.set_default_timeout(NAV_TIMEOUT_MS)
+        page.set_default_navigation_timeout(NAV_TIMEOUT_MS)
+    except Exception:
+        browser.close()
+        raise
+    return browser, page
+
+
+def _check_response(response) -> None:
+    if response is None or response.status >= 400:
+        status = "no response" if response is None else f"HTTP {response.status}"
+        raise DemoRunError(502, f"The target site did not return a usable page ({status}).")
+
+
+def fetch_page_html(url: str, enable_js: bool) -> str:
+    """The page's HTML as the browser sees it (after scripts when enable_js). Used only to find the selectors."""
+    sync_playwright, PlaywrightError, PlaywrightTimeout = _load_playwright()
+    try:
+        with sync_playwright() as playwright:
+            browser, page = _new_page(playwright, enable_js)
+            try:
+                _check_response(page.goto(url, wait_until="domcontentloaded"))
+                if enable_js:
+                    with suppress(PlaywrightTimeout):
+                        page.wait_for_load_state("networkidle", timeout=JS_SETTLE_MS)
+                return page.content()[:MAX_HTML_CHARS]
+            finally:
+                browser.close()
+    except DemoRunError:
+        raise
+    except PlaywrightTimeout as exc:
+        raise DemoRunError(504, "The target site took too long to respond.") from exc
+    except PlaywrightError as exc:
+        logger.warning("Browser error while reading a page: %s", str(exc).splitlines()[0] if str(exc) else exc)
+        raise DemoRunError(502, "The target site could not be loaded.") from exc
+
+
+def extract_items(spec: ExtractionSpec) -> List[RawItem]:
+    """Open the page(s) in headless Chromium and read the title and price of every item.
+
+    Visits at most spec.max_pages pages. Page scripts run only when spec.enable_js is set: for the dynamic_js
+    preset (always), for the automatic second try on script-built pages, or when DEMO_ENABLE_JS=1. The browser
+    flag --no-sandbox is needed inside most containers and is acceptable here because the container is the
+    isolation boundary and every request still passes the public-address guard.
+    """
+    sync_playwright, PlaywrightError, PlaywrightTimeout = _load_playwright()
     deadline = time.monotonic() + RUN_DEADLINE_S
     items: List[RawItem] = []
     try:
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(
-                headless=True, args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"])
+            browser, page = _new_page(playwright, spec.enable_js)
             try:
-                context = browser.new_context(
-                    user_agent=USER_AGENT, java_script_enabled=ENABLE_PAGE_JS, accept_downloads=False,
-                    service_workers="block", viewport={"width": 1280, "height": 800})
-                context.route("**/*", _make_route_guard())
-                page = context.new_page()
-                page.set_default_timeout(NAV_TIMEOUT_MS)
-                page.set_default_navigation_timeout(NAV_TIMEOUT_MS)
                 url: Optional[str] = spec.url
                 for page_number in range(1, spec.max_pages + 1):
                     if url is None or time.monotonic() > deadline:
                         break
-                    response = page.goto(url, wait_until="domcontentloaded")
-                    if response is None or response.status >= 400:
-                        status = "no response" if response is None else f"HTTP {response.status}"
-                        raise DemoRunError(502, f"The target site did not return a usable page ({status}).")
+                    _check_response(page.goto(url, wait_until="domcontentloaded"))
                     try:
+                        if spec.enable_js:               # the items may still be drawn by a script: wait for them
+                            with suppress(PlaywrightTimeout):
+                                page.wait_for_selector(spec.item_selector, timeout=JS_SETTLE_MS)
                         rows = page.eval_on_selector_all(spec.item_selector, _COLLECT_JS, {
                             "limit": MAX_ITEMS_PER_PAGE,
                             "title": spec.title_selector,
@@ -546,7 +647,7 @@ def extract_items(spec: ExtractionSpec) -> List[RawItem]:
                         raise
                     items.extend(RawItem(str(r.get("title", "")), str(r.get("price", "")), page_number)
                                  for r in rows)
-                    url = _find_next_url(page) if page_number < spec.max_pages else None
+                    url = _find_next_url(page, spec.next_selector) if page_number < spec.max_pages else None
             finally:
                 browser.close()
     except DemoRunError:
@@ -557,6 +658,317 @@ def extract_items(spec: ExtractionSpec) -> List[RawItem]:
         logger.warning("Browser error during a demo run: %s", str(exc).splitlines()[0] if str(exc) else exc)
         raise DemoRunError(502, "The target site could not be loaded.") from exc
     return items
+
+
+# ------------------------------------------------------- selector auto-detection
+
+_PRICE_RE = re.compile(
+    r"(?:[$€£¥₹₦]\s?\d|\d[\d.,\s]*\s?(?:[$€£¥₹₦]|KES|KSh|UGX|TZS)(?![A-Za-z])|"
+    r"(?<![A-Za-z])(?:KES|KSh|UGX|TZS|USD|EUR|GBP)\s?\d)", re.IGNORECASE)
+_CLASS_OK = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
+_CHROME_TAGS = ("nav", "header", "footer")           # page furniture: ignored when looking for items
+_ALWAYS_DROP = ("script", "style", "noscript", "svg", "template")
+_CARD_TAGS = frozenset({"article", "li", "div", "section", "tr", "figure"})
+_CLASSLESS_CARD_TAGS = frozenset({"article", "li", "tr"})
+_CARD_WORDS = ("product", "item", "card", "quote", "result", "listing", "post", "entry", "tile", "pod")
+_LAYOUT_RE = re.compile(r"^(?:col|row|grid|container|wrapper|span|flex|clearfix|cell|column|gutter)(?:$|[-_])")
+_SECONDARY_WORDS = ("author", "byline", "subtitle", "brand", "artist", "category", "meta", "desc", "summary")
+_MIN_CARDS = 3
+_MIN_CARD_TEXT = 20
+_MAX_CARD_TEXT = 1500
+_SAMPLE_CARDS = 12
+
+
+def _classes(element) -> List[str]:
+    return [c for c in (element.get("class") or []) if _CLASS_OK.match(c)]
+
+
+def _sig_selector(name: str, classes: List[str]) -> str:
+    return name + "".join("." + c for c in classes)
+
+
+def _text_of(element) -> str:
+    return _WHITESPACE.sub(" ", element.get_text(" ", strip=True))
+
+
+def _detect_json_ld(html: str, base_url: Optional[str]) -> Optional[dict]:
+    """Layer 1: Schema.org Product / ItemList data embedded in the page."""
+    try:
+        products = find_products(extract_jsonld_blocks(html))
+    except Exception:                                   # malformed structured data must never fail a run
+        return None
+    raw: List[RawItem] = []
+    for node in products:
+        flat = flatten_product(node, base_url=base_url)
+        title, price = flat.get("name"), flat.get("price")
+        if not title or not price:
+            continue
+        currency = flat.get("currency")
+        raw.append(RawItem(title, f"{currency} {price}" if currency else price, 1))
+    if len(raw) < 2:
+        return None
+    return {
+        "source": "json_ld",
+        "item_selector": 'script[type="application/ld+json"]',
+        "title_selector": "name",
+        "price_selector": "price",
+        "next_selector": None,
+        "value_is_price": True,
+        "raw_items": raw[:MAX_ITEMS_PER_PAGE],
+    }
+
+
+def _strip_chrome(soup) -> None:
+    for tag in soup.find_all(_ALWAYS_DROP):
+        tag.decompose()
+    for tag in soup.find_all(_CHROME_TAGS):
+        if getattr(tag, "decomposed", False):
+            continue
+        # A header or footer inside a card belongs to the card; only page-level furniture is dropped.
+        if tag.find_parent(["article", "li", "figure"]) is None:
+            tag.decompose()
+
+
+def _score_group(name: str, token: Optional[str], elements: list) -> Optional[float]:
+    texts = [_text_of(e) for e in elements]
+    lengths = sorted(len(t) for t in texts)
+    median = lengths[len(lengths) // 2]
+    if median < _MIN_CARD_TEXT or median > _MAX_CARD_TEXT:
+        return None
+    if sum(1 for t in texts if t) < 0.7 * len(texts):
+        return None
+    count = len(elements)
+    price_share = sum(1 for t in texts if _PRICE_RE.search(t)) / count
+    link_share = sum(1 for e in elements if e.find("a", href=True)) / count
+    image_share = sum(1 for e in elements if e.find("img")) / count
+    score = min(count, 50) + min(median, 200) / 20 + 6 * price_share + 3 * link_share + 1.5 * image_share
+    if token and any(word in token.lower() for word in _CARD_WORDS):
+        score += 3
+    if token and _LAYOUT_RE.match(token):
+        score -= 4
+    if name in ("article", "li"):
+        score += 1
+    return score
+
+
+def _find_card_group(soup) -> Optional[Tuple[str, List[Any]]]:
+    """Layer 2: the most card-like set of repeating elements, as (selector, elements)."""
+    groups: Dict[Tuple[str, Optional[str]], list] = {}
+    for element in soup.find_all(_CARD_TAGS):
+        classes = _classes(element)
+        if classes:
+            for token in classes:
+                groups.setdefault((element.name, token), []).append(element)
+        elif element.name in _CLASSLESS_CARD_TAGS:
+            groups.setdefault((element.name, None), []).append(element)
+    best, best_key = None, None
+    for (name, token), elements in groups.items():
+        if len(elements) < _MIN_CARDS:
+            continue
+        score = _score_group(name, token, elements)
+        if score is None:
+            continue
+        depth = len(list(elements[0].parents))
+        key = (score, depth)
+        if best_key is None or key > best_key:
+            best, best_key = (name, token, elements), key
+    if best is None:
+        return None
+    name, token, elements = best
+    if token:
+        selector = _sig_selector(name, [token])
+    else:
+        parent = elements[0].parent
+        parent_classes = _classes(parent) if parent is not None else []
+        selector = f"{_sig_selector(parent.name, parent_classes[:1])} > {name}" if parent_classes else name
+    return selector, elements
+
+
+def _coverage(cards: list, found: list) -> bool:
+    return len(found) >= max(1, int(0.6 * len(cards) + 0.999))
+
+
+def _leaf_selector(element) -> str:
+    """A selector for an element inside a card: tag and classes, or tag and position when it has no class
+    (the cells of a table row, for example, are told apart by their position)."""
+    classes = _classes(element)
+    if classes:
+        return _sig_selector(element.name, classes)
+    parent = element.parent
+    if parent is not None:
+        same = [c for c in parent.find_all(element.name, recursive=False)]
+        if len(same) > 1:
+            return f"{element.name}:nth-of-type({same.index(element) + 1})"
+    return element.name
+
+
+def _leaf_signatures(card) -> Dict[str, str]:
+    """{selector: text} for the elements of a card that hold text directly (no child elements)."""
+    out: Dict[str, str] = {}
+    for element in card.find_all(True):
+        if element.find(True) is not None:
+            continue
+        text = _text_of(element)
+        if text:
+            out.setdefault(_leaf_selector(element), text)
+    return out
+
+
+def _pick_title(cards: list) -> Optional[str]:
+    for tag in ("h1", "h2", "h3", "h4"):
+        found = [c.find(tag) for c in cards]
+        found = [e for e in found if e is not None and _text_of(e)]
+        if _coverage(cards, found):
+            wraps_link = sum(1 for e in found if e.find("a", href=True))
+            return f"{tag} a" if wraps_link >= 0.6 * len(found) else tag
+    for needle in ("title", "name"):
+        found = [c.select_one(f'[class*="{needle}"]') for c in cards]
+        found = [e for e in found if e is not None and _text_of(e)]
+        if _coverage(cards, found):
+            return f'[class*="{needle}"]'
+    longest = _longest_leaf(cards)
+    if longest:
+        return longest
+    found = [c.find("a", href=True) for c in cards]
+    found = [e for e in found if e is not None and _text_of(e)]
+    if _coverage(cards, found):
+        return "a"
+    return None
+
+
+def _longest_leaf(cards: list, exclude: Optional[str] = None) -> Optional[str]:
+    stats: Dict[str, List[int]] = {}
+    for card in cards:
+        for signature, text in _leaf_signatures(card).items():
+            if signature != exclude and len(text) >= 10:
+                stats.setdefault(signature, []).append(len(text))
+    candidates = [(sum(v) / len(v), sig) for sig, v in stats.items() if _coverage(cards, v)]
+    if not candidates:
+        return None
+    return max(candidates, key=lambda item: item[0])[1]
+
+
+def _pick_price(cards: list, title_selector: Optional[str]) -> Tuple[Optional[str], bool]:
+    """(selector, value_is_price). A currency-looking field if there is one; otherwise a secondary text field."""
+    priced: Dict[str, int] = {}
+    for card in cards:
+        seen = set()
+        for element in card.find_all(True):
+            text = _text_of(element)
+            if not text or not _PRICE_RE.search(text):
+                continue
+            if any(child_text and _PRICE_RE.search(child_text)
+                   for child_text in (_text_of(c) for c in element.find_all(True))):
+                continue                                # the innermost element that shows the price
+            signature = _leaf_selector(element)
+            if signature not in seen:
+                seen.add(signature)
+                priced[signature] = priced.get(signature, 0) + 1
+    ranked = sorted(priced.items(), key=lambda item: item[1], reverse=True)
+    if ranked and _coverage(cards, [None] * ranked[0][1]):
+        return ranked[0][0], True
+    for word in _SECONDARY_WORDS:
+        found = [c.select_one(f'[class*="{word}"]') for c in cards]
+        found = [e for e in found if e is not None and _text_of(e)]
+        if _coverage(cards, found):
+            classes = _classes(found[0])
+            return (_sig_selector(found[0].name, classes) if classes else f'[class*="{word}"]'), False
+    second = _longest_leaf(cards, exclude=title_selector)
+    if second:
+        return second, False
+    return title_selector, False
+
+
+def _find_next_selector(soup) -> Optional[str]:
+    if soup.select_one("li.next a[href]"):
+        return "li.next a"
+    if soup.select_one('a[rel~="next"][href]'):
+        return 'a[rel="next"]'
+    for label in ("Next", "next"):
+        if soup.select_one(f'a[aria-label="{label}"][href]'):
+            return f'a[aria-label="{label}"]'
+    for link in soup.find_all("a", href=True):
+        text = _text_of(link).lower().strip(" »›>→")
+        if text in ("next", "next page"):
+            classes = _classes(link)
+            if classes:
+                return _sig_selector("a", classes)
+            parent_classes = _classes(link.parent) if link.parent is not None else []
+            if parent_classes:
+                return f"{_sig_selector(link.parent.name, parent_classes[:1])} > a"
+    return None
+
+
+def auto_detect_selectors(html: str, base_url: Optional[str] = None) -> Optional[dict]:
+    """Find the repeating items on a page without being told where they are.
+
+    Returns None when nothing item-like is found, otherwise a dict with:
+      source          "json_ld" (read from embedded structured data) or "auto_dom" (found in the page layout)
+      item_selector, title_selector, price_selector, next_selector
+      value_is_price  False when the second field is plain text (an author, a subtitle) instead of a price
+      raw_items       only for json_ld: the records themselves
+    """
+    if not html or not html.strip():
+        return None
+    html = html[:MAX_HTML_CHARS]
+    structured = _detect_json_ld(html, base_url)
+    if structured is not None:
+        return structured
+    try:
+        from bs4 import BeautifulSoup
+    except ImportError:                                 # beautifulsoup4 is in requirements.txt
+        logger.error("beautifulsoup4 is not installed, so selectors cannot be detected")
+        return None
+    try:
+        soup = BeautifulSoup(html, "html.parser")
+        next_selector = _find_next_selector(soup)
+        _strip_chrome(soup)
+        found = _find_card_group(soup)
+    except Exception:                                   # a page the parser chokes on is "nothing found"
+        logger.exception("Selector detection failed")
+        return None
+    if found is None:
+        return None
+    item_selector, elements = found
+    cards = elements[:_SAMPLE_CARDS]
+    title_selector = _pick_title(cards)
+    if title_selector is None:
+        return None
+    price_selector, value_is_price = _pick_price(cards, title_selector)
+    if price_selector is None:
+        return None
+    return {
+        "source": "auto_dom",
+        "item_selector": item_selector,
+        "title_selector": title_selector,
+        "price_selector": price_selector,
+        "next_selector": next_selector,
+        "value_is_price": value_is_price,
+    }
+
+
+def resolve_spec(spec: ExtractionSpec) -> Tuple[ExtractionSpec, Optional[List[RawItem]]]:
+    """Fill in the selectors of an automatic run. Returns the completed spec and, for JSON-LD pages, the records."""
+    if not spec.needs_detection:
+        return spec, None
+    if spec.enable_js:
+        modes = [True]
+    else:
+        modes = [False, True] if AUTO_JS_FALLBACK else [False]
+    for enable_js in modes:
+        html = fetch_page_html(spec.url, enable_js)
+        found = auto_detect_selectors(html, base_url=spec.url)
+        if found:
+            break
+    else:
+        raise DemoRunError(
+            422, "Could not find a repeating list of items on that page. Try a category or search-results page "
+                 "that shows many products or entries at once.")
+    completed = replace(
+        spec, item_selector=found["item_selector"], title_selector=found["title_selector"],
+        price_selector=found["price_selector"], next_selector=found.get("next_selector"),
+        value_is_price=found["value_is_price"], enable_js=enable_js, source=found["source"])
+    return completed, found.get("raw_items")
 
 
 # ------------------------------------------------------------------- cleaning
@@ -613,28 +1025,37 @@ class CleanRecord:
                 "price_raw": self.price_raw, "page": self.page, "status": self.status, "reason": self.reason}
 
 
-def clean_items(raw_items: List[RawItem]) -> List[CleanRecord]:
-    """Normalise text, parse prices, and quarantine anything unusable instead of dropping it silently."""
+def clean_items(raw_items: List[RawItem], value_is_price: bool = True) -> List[CleanRecord]:
+    """Normalise text, parse prices, and quarantine anything unusable instead of dropping it silently.
+
+    With value_is_price=False (a catalog without prices, such as quotes and their authors) the second field is
+    kept as plain text: it only has to be present, and no number or currency is read from it."""
     records: List[CleanRecord] = []
     seen = set()
     for raw in raw_items:
         title = _WHITESPACE.sub(" ", raw.title or "").strip()[:MAX_TITLE_LENGTH]
-        price_raw = _WHITESPACE.sub(" ", raw.price or "").strip()[:60]
-        price, currency = parse_price(price_raw)
+        value_raw = _WHITESPACE.sub(" ", raw.price or "").strip()[:60 if value_is_price else MAX_TITLE_LENGTH]
+        if value_is_price:
+            price, currency = parse_price(value_raw)
+        else:
+            price, currency = None, None
         reason = ""
         if not title:
             reason = "missing title"
-        elif not price_raw:
-            reason = "missing price"
-        elif price is None:
+        elif not value_raw:
+            reason = "missing price" if value_is_price else "missing value"
+        elif value_is_price and price is None:
             reason = "unreadable price"
-        elif (title.lower(), price) in seen:
-            reason = "duplicate of an earlier record"
+        else:
+            identity = (title.lower(), price) if value_is_price else (title.lower(), value_raw.lower())
+            if identity in seen:
+                reason = "duplicate of an earlier record"
+            else:
+                seen.add(identity)
         if reason:
-            records.append(CleanRecord(title, price, currency, price_raw, raw.page, "quarantined", reason))
+            records.append(CleanRecord(title, price, currency, value_raw, raw.page, "quarantined", reason))
             continue
-        seen.add((title.lower(), price))
-        records.append(CleanRecord(title, price, currency, price_raw, raw.page, "valid", ""))
+        records.append(CleanRecord(title, price, currency, value_raw, raw.page, "valid", ""))
     return records
 
 
@@ -647,7 +1068,7 @@ def _csv_safe(value):
     return value
 
 
-def write_exports(run_dir: Path, records: List[CleanRecord], stats: dict) -> None:
+def write_exports(run_dir: Path, records: List[CleanRecord], stats: dict, value_is_price: bool = True) -> None:
     """Write results.xlsx, results.csv and results.json into run_dir."""
     columns = ["status", "title", "price", "currency", "price_raw", "page", "reason"]
 
@@ -671,9 +1092,9 @@ def write_exports(run_dir: Path, records: List[CleanRecord], stats: dict) -> Non
     valid_sheet.title = "Valid"
     quarantine_sheet = workbook.create_sheet("Quarantined")
     sheets = (
-        (valid_sheet, ["Title", "Price", "Currency", "Raw price", "Page"], [r for r in records if r.status == "valid"],
+        (valid_sheet, ["Title", "Price", "Currency", "Raw price" if value_is_price else "Value", "Page"], [r for r in records if r.status == "valid"],
          lambda r: [r.title, r.price, r.currency, r.price_raw, r.page]),
-        (quarantine_sheet, ["Title", "Raw price", "Page", "Reason"], [r for r in records if r.status != "valid"],
+        (quarantine_sheet, ["Title", "Raw price" if value_is_price else "Value", "Page", "Reason"], [r for r in records if r.status != "valid"],
          lambda r: [r.title, r.price_raw, r.page, r.reason]),
     )
     for sheet, headers, rows, shape in sheets:
@@ -693,12 +1114,13 @@ def write_exports(run_dir: Path, records: List[CleanRecord], stats: dict) -> Non
 
 
 def run_demo_pipeline(spec: ExtractionSpec) -> dict:
-    """Extract, clean and export one capped demo run. Returns the JSON body for /api/demo-run."""
+    """Detect (if needed), extract, clean and export one capped demo run. Returns the body for /api/demo-run."""
     started = time.perf_counter()
-    raw_items = extract_items(spec)
+    spec, ready_items = resolve_spec(spec)
+    raw_items = ready_items if ready_items is not None else extract_items(spec)
     if not raw_items:
-        raise DemoRunError(422, "No items matched the item selector on that page. Check the selectors.")
-    records = clean_items(raw_items)
+        raise DemoRunError(422, "No items were found on that page. Try a page that lists many products or entries.")
+    records = clean_items(raw_items, value_is_price=spec.value_is_price)
     valid = sum(1 for r in records if r.status == "valid")
     stats = {
         "total": len(records),
@@ -712,7 +1134,7 @@ def run_demo_pipeline(spec: ExtractionSpec) -> dict:
     run_dir = RUNS_ROOT / run_id
     run_dir.mkdir(mode=0o700)
     try:
-        write_exports(run_dir, records, stats)
+        write_exports(run_dir, records, stats, value_is_price=spec.value_is_price)
     except Exception:
         shutil.rmtree(run_dir, ignore_errors=True)
         raise
@@ -721,6 +1143,15 @@ def run_demo_pipeline(spec: ExtractionSpec) -> dict:
         "stats": stats,
         "records": [r.as_dict() for r in records],
         "downloads": {fmt: f"/api/download/{run_id}/{fmt}" for fmt in EXPORT_FILES},
+        "detected_selectors": {
+            "source": spec.source,
+            "item_selector": spec.item_selector,
+            "title_selector": spec.title_selector,
+            "price_selector": spec.price_selector,
+            "next_selector": spec.next_selector,
+            "value_is_price": spec.value_is_price,
+            "javascript_rendered": spec.enable_js,
+        },
     }
 
 
@@ -763,7 +1194,7 @@ def health() -> dict:
 
 @app.post("/api/demo-run")
 def demo_run(payload: DemoRunRequest, request: Request) -> dict:
-    enforce_rate_limit(client_ip(request))
+    trials_remaining = enforce_rate_limit(client_ip(request))
     try:
         spec = build_spec(payload)
     except DemoRunError as exc:
@@ -782,6 +1213,7 @@ def demo_run(payload: DemoRunRequest, request: Request) -> dict:
         raise HTTPException(status_code=500, detail="The demo run failed unexpectedly.")
     finally:
         _run_slots.release()
+    result["trials_remaining"] = trials_remaining
     logger.info("Demo run %s finished: %s", result["run_id"], result["stats"])
     return result
 
