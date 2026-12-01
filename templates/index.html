@@ -8,7 +8,6 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/style.css" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -30,71 +29,7 @@
       },
     };
   </script>
-  <style>
-    :root { --ease-out: cubic-bezier(0.23, 1, 0.32, 1); }
-    html { background: #090D16; }
-    body { -webkit-font-smoothing: antialiased; }
-
-    /* Glass cards */
-    .glass { background: rgba(17, 24, 39, 0.72); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-    .card-glow { transition: border-color 200ms var(--ease-out), box-shadow 200ms var(--ease-out); }
-    .card-glow:hover { border-color: rgba(6, 182, 212, 0.45); box-shadow: 0 0 0 1px rgba(6, 182, 212, 0.12), 0 8px 32px -12px rgba(6, 182, 212, 0.35); }
-
-    /* Live status pulse */
-    .live-dot { position: relative; }
-    .live-dot::after { content: ''; position: absolute; inset: 0; border-radius: 9999px; background: currentColor; animation: livePulse 1.8s ease-out infinite; }
-    @keyframes livePulse { 0% { transform: scale(1); opacity: 0.6; } 100% { transform: scale(2.6); opacity: 0; } }
-
-    /* Pipeline telemetry */
-    .flow-track { background-image: linear-gradient(to bottom, rgba(51, 65, 85, 0.9) 50%, transparent 50%); background-size: 1px 8px; }
-    .packet { animation: packet 4s linear infinite; }
-    .packet.delay { animation-delay: -2s; }
-    @keyframes packet { 0% { top: 0%; opacity: 0; } 6% { opacity: 1; } 94% { opacity: 1; } 100% { top: 100%; opacity: 0; } }
-    .node { animation: nodeActive 4s linear infinite; }
-    @keyframes nodeActive {
-      0%, 22% { border-color: rgba(6, 182, 212, 0.55); box-shadow: 0 0 24px -8px rgba(6, 182, 212, 0.55); }
-      30%, 100% { border-color: rgba(30, 41, 59, 0.9); box-shadow: none; }
-    }
-    .node-1 { animation-delay: 0s; } .node-2 { animation-delay: 1s; } .node-3 { animation-delay: 2s; } .node-4 { animation-delay: 3s; }
-    .float-card { animation: floatCard 5s ease-in-out infinite; }
-    @keyframes floatCard { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
-
-    /* Buttons */
-    .btn { transition: background-color 160ms var(--ease-out), border-color 160ms var(--ease-out), color 160ms var(--ease-out), transform 120ms var(--ease-out); }
-    .btn:active { transform: scale(0.97); }
-    .btn-run[aria-busy='true'] .run-label { opacity: 0.85; }
-    .spinner { animation: spin 0.8s linear infinite; }
-    @keyframes spin { to { transform: rotate(360deg); } }
-
-    /* Progress */
-    #progress-bar { transition: width 280ms var(--ease-out); }
-    .step[data-state='active'] .step-dot { background: #06B6D4; border-color: #06B6D4; }
-    .step[data-state='active'] .step-label { color: #F8FAFC; }
-    .step[data-state='done'] .step-dot { background: #10B981; border-color: #10B981; }
-    .step[data-state='done'] .step-label { color: #94A3B8; }
-    .step[data-state='active'] .step-dot { animation: stepPulse 1.2s ease-in-out infinite; }
-    @keyframes stepPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(6, 182, 212, 0.5); } 50% { box-shadow: 0 0 0 5px rgba(6, 182, 212, 0); } }
-
-    /* Staggered reveal */
-    .reveal { opacity: 0; transform: translateY(8px); animation: reveal 260ms var(--ease-out) forwards; }
-    @keyframes reveal { to { opacity: 1; transform: translateY(0); } }
-
-    /* Banner + modal */
-    .banner-enter { animation: bannerIn 200ms var(--ease-out); }
-    @keyframes bannerIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
-    .modal-panel { animation: modalIn 220ms var(--ease-out); }
-    @keyframes modalIn { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
-
-    /* Table scroll */
-    .table-scroll::-webkit-scrollbar { height: 8px; width: 8px; }
-    .table-scroll::-webkit-scrollbar-thumb { background: #1E293B; border-radius: 8px; }
-
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
-      .reveal { opacity: 1; transform: none; }
-      html { scroll-behavior: auto; }
-    }
-  </style>
+  <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body class="bg-obsidian font-sans text-ink">
 
@@ -603,7 +538,7 @@
      WEBTRACK — LIVE EXTRACTION WORKSTATION
      ================================================= -->
 
-<section id="sandbox" class="scroll-mt-20">
+<section id="sandbox" class="sandbox-section scroll-mt-20">
 
   <div class="sandbox-shell mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
 
@@ -646,7 +581,7 @@
     ></div>
 
     <!-- MAIN WORKSPACE -->
-    <div class="grid items-stretch gap-5 lg:grid-cols-[1.08fr_.92fr] lg:gap-6">
+    <div class="sandbox-workspace grid items-stretch gap-5 lg:grid-cols-[1.08fr_.92fr] lg:gap-6">
 
       <!-- =====================================
            LEFT: EXTRACTION WORKSPACE
@@ -736,17 +671,9 @@
             </div>
 
             <div class="sandbox-url-wrap">
-              <input
-                id="f-url"
-                name="url"
-                type="url"
-                required
-                autocomplete="off"
-                spellcheck="false"
-                placeholder="https://books.toscrape.com/"
-                aria-describedby="url-help"
-                class="w-full font-mono text-sm"
-              />
+              <span class="url-prefix" aria-hidden="true">https://</span>
+              <input id="f-url" name="url" type="url" required autocomplete="url" inputmode="url" spellcheck="false" placeholder="books.toscrape.com/" aria-describedby="url-help" class="w-full font-mono text-sm" />
+              <button id="url-clear" class="url-clear" type="button" aria-label="Clear target URL" hidden>×</button>
             </div>
 
             <p id="url-help" class="mt-2.5 flex items-start gap-2 text-[11px] leading-5 text-slate-500">
@@ -788,7 +715,7 @@
                 <path d="M12 3a9 9 0 1 0 9 9" stroke-linecap="round"/>
               </svg>
 
-              <span class="run-label whitespace-nowrap">Run Live Extraction</span>
+              <span class="run-label whitespace-nowrap">▶ Run Live Extraction</span>
             </button>
 
             <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -852,12 +779,10 @@
               </h3>
             </div>
 
-            <span
-              id="progress-status"
-              class="rounded-md border border-slate-700/80 bg-slate-950/50 px-2.5 py-1.5 font-mono text-[10px] text-slate-400"
-            >
-              Idle
-            </span>
+            <div class="telemetry-readout">
+              <span id="progress-status" class="telemetry-state" data-state="idle">Idle</span>
+              <span class="telemetry-time"><span id="elapsed-time">0.0</span><span>s</span></span>
+            </div>
           </div>
 
           <!-- Progress -->
@@ -877,6 +802,11 @@
             </div>
           </div>
 
+          <div class="idle-explainer mt-5 rounded-lg border border-white/[0.07] bg-black/15 px-3.5 py-3">
+            <p class="text-[10px] font-semibold uppercase tracking-[1.2px] text-slate-400">What the engine does</p>
+            <p class="mt-1.5 text-[11px] leading-5 text-slate-500">Fetches the page → detects repeating records → cleans and validates values → exports a structured Excel workbook.</p>
+          </div>
+
           <!-- Process stages -->
           <div class="mt-7">
             <div class="mb-4 flex items-center justify-between">
@@ -890,10 +820,10 @@
                 <span class="step-dot mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-slate-600"></span>
                 <div>
                   <p class="step-label text-xs font-medium text-slate-400">
-                    1. Fetching &amp; Rendering Page...
+                    01 // Fetching &amp; Rendering Page
                   </p>
                   <p class="mt-1 text-[10px] leading-5 text-slate-500">
-                    Headless Chromium, scripts run when required, pagination followed
+                    Headless Chromium &amp; network inspection
                   </p>
                 </div>
               </li>
@@ -902,10 +832,10 @@
                 <span class="step-dot mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-slate-600"></span>
                 <div>
                   <p class="step-label text-xs font-medium text-slate-400">
-                    2. Auto-Detecting Repeating Cards &amp; Fields...
+                    02 // Auto-Detecting Structure
                   </p>
                   <p class="mt-1 text-[10px] leading-5 text-slate-500">
-                    DOM structure and JSON-LD scan
+                    JSON-LD, Next.js state, DOM &amp; table clustering
                   </p>
                 </div>
               </li>
@@ -914,10 +844,10 @@
                 <span class="step-dot mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-slate-600"></span>
                 <div>
                   <p class="step-label text-xs font-medium text-slate-400">
-                    3. Cleaning &amp; Validating Records...
+                    03 // Cleaning &amp; Validating Rows
                   </p>
                   <p class="mt-1 text-[10px] leading-5 text-slate-500">
-                    Price parsing, de-duplication and quarantine rules
+                    Currency parsing, deduplication &amp; formula safety
                   </p>
                 </div>
               </li>
@@ -926,10 +856,10 @@
                 <span class="step-dot mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-slate-600"></span>
                 <div>
                   <p class="step-label text-xs font-medium text-slate-400">
-                    4. Building Styled Excel Report...
+                    04 // Compiling 6-Tab Excel Workbook
                   </p>
                   <p class="mt-1 text-[10px] leading-5 text-slate-500">
-                    Valid and Quarantined tabs. Retainers add Summary, New, Changed, Removed and Returned
+                    Summary, Items, New, Changed, Removed &amp; Returned
                   </p>
                 </div>
               </li>
@@ -962,31 +892,31 @@
 
             <div class="my-4 h-px bg-white/[0.07]"></div>
 
-            <dl class="space-y-3">
-
-              <div class="flex items-center justify-between gap-3">
-                <dt class="text-[11px] text-slate-500">Container</dt>
+            <dl class="structure-list">
+              <div class="structure-row"><dt>Source</dt><dd><code id="det-source">—</code></dd></div>
+              <div class="structure-row">
+                <dt>Container</dt>
                 <dd class="min-w-0">
                   <code id="det-item" class="block max-w-[14rem] truncate rounded-md border px-2 py-1 font-mono text-[10px]">&mdash;</code>
                 </dd>
               </div>
 
-              <div class="flex items-center justify-between gap-3">
-                <dt class="text-[11px] text-slate-500">Title field</dt>
+              <div class="structure-row">
+                <dt>Title</dt>
                 <dd class="min-w-0">
                   <code id="det-title" class="block max-w-[14rem] truncate rounded-md border px-2 py-1 font-mono text-[10px]">&mdash;</code>
                 </dd>
               </div>
 
-              <div class="flex items-center justify-between gap-3">
-                <dt id="det-price-label" class="text-[11px] text-slate-500">Price / Value</dt>
+              <div class="structure-row">
+                <dt id="det-price-label">Price / Value</dt>
                 <dd class="min-w-0">
                   <code id="det-price" class="block max-w-[14rem] truncate rounded-md border px-2 py-1 font-mono text-[10px]">&mdash;</code>
                 </dd>
               </div>
 
-              <div class="flex items-center justify-between gap-3">
-                <dt class="text-[11px] text-slate-500">Detection mode</dt>
+              <div class="structure-row">
+                <dt>Detection mode</dt>
                 <dd>
                   <span
                     id="det-mode"
@@ -1017,6 +947,15 @@
           </div>
 
         </div>
+
+        <div id="fallback-card" class="fallback-card" hidden>
+          <div class="fallback-mark" aria-hidden="true">!</div>
+          <p class="fallback-kicker">Target requires a different route</p>
+          <h4>Protected / Custom Site Detected</h4>
+          <p>WebTrack could not reliably access or map this target from the demo environment. Request a free sample workbook and we’ll review the exact URL.</p>
+          <a id="fallback-mail" class="fallback-action" href="mailto:hello@webtrack.io">Get a Free Sample .xlsx <span aria-hidden="true">↗</span></a>
+          <button id="fallback-reset" type="button" class="fallback-reset">Back to extraction monitor</button>
+        </div>
       </aside>
 
     </div>
@@ -1043,28 +982,14 @@
               <h3 class="text-xl font-semibold tracking-tight">Run results</h3>
               <p class="mt-1 font-mono text-xs text-mute">run_id: <span id="run-id-label">—</span></p>
             </div>
-            <p id="sample-note" class="hidden rounded-md border border-slate-700 bg-panel px-2.5 py-1 text-xs text-mute">Preview mode: API unreachable, showing a sample run</p>
+            <p id="sample-note" class="hidden rounded-md border border-slate-700 bg-panel px-2.5 py-1 text-xs text-mute">Preview mode: demonstration data — not a live extraction</p>
           </div>
 
           <!-- KPIs -->
-          <div class="mt-5 grid grid-cols-2 gap-4 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
-            <div class="kpi card-glow col-span-2 rounded-2xl border border-pulse/30 bg-panel p-5 lg:col-span-1">
-              <p class="text-sm text-mute">Valid Cleaned Records</p>
-              <p class="mt-2 font-mono text-4xl font-medium text-ink sm:text-5xl" id="kpi-valid">0</p>
-              <p class="mt-2 text-xs text-gain" id="kpi-valid-rate">—</p>
-            </div>
-            <div class="kpi card-glow rounded-2xl border border-slate-800/80 bg-panel p-5">
-              <p class="text-sm text-mute">Total Items Found</p>
-              <p class="mt-2 font-mono text-2xl text-ink" id="kpi-total">0</p>
-            </div>
-            <div class="kpi card-glow rounded-2xl border border-slate-800/80 bg-panel p-5">
-              <p class="text-sm text-mute">Quarantined / Skipped</p>
-              <p class="mt-2 font-mono text-2xl text-amber-300" id="kpi-quarantined">0</p>
-            </div>
-            <div class="kpi card-glow col-span-2 rounded-2xl border border-slate-800/80 bg-panel p-5 sm:col-span-1">
-              <p class="text-sm text-mute">Run Duration (s)</p>
-              <p class="mt-2 font-mono text-2xl text-ink" id="kpi-duration">0.00</p>
-            </div>
+          <div class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div class="kpi metric-tile"><p>Items extracted</p><strong id="kpi-total">0</strong><span>Detected records</span></div>
+            <div class="kpi metric-tile"><p>Valid &amp; cleaned</p><strong id="kpi-valid">0</strong><span id="kpi-valid-rate">—</span></div>
+            <div class="kpi metric-tile"><p>Execution time</p><strong><span id="kpi-duration">0.00</span><small>s</small></strong><span><span id="kpi-quarantined">0</span> quarantined / skipped</span></div>
           </div>
 
           <!-- Download bar -->
@@ -1220,10 +1145,13 @@
     function markPreset(key) {
       document.querySelectorAll('.preset-pill').forEach(function (btn) {
         var on = btn.getAttribute('data-preset') === key;
-        btn.classList.toggle('border-pulse', on);
-        btn.classList.toggle('bg-pulse/10', on);
+        btn.classList.toggle('is-selected', on);
         btn.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
+    }
+    function syncClearButton() {
+      var clear = $('url-clear');
+      if (clear) clear.hidden = !urlInput.value.trim();
     }
     function selectPreset(key) {
       var p = PRESETS[key];
@@ -1231,17 +1159,29 @@
       activePreset = key;
       urlInput.value = p.url;
       markPreset(key);
+      urlInput.classList.remove('url-flash');
+      void urlInput.offsetWidth;
+      urlInput.classList.add('url-flash');
+      syncClearButton();
       hideBanner();
     }
     document.querySelectorAll('.preset-pill').forEach(function (btn) {
       btn.addEventListener('click', function () { selectPreset(btn.getAttribute('data-preset')); });
     });
-    // Typing a different URL turns the run into an automatic one
     urlInput.addEventListener('input', function () {
       if (activePreset && urlInput.value.trim() !== PRESETS[activePreset].url) {
         activePreset = null;
         markPreset(null);
       }
+      syncClearButton();
+    });
+    $('url-clear').addEventListener('click', function () {
+      urlInput.value = '';
+      activePreset = null;
+      markPreset(null);
+      syncClearButton();
+      urlInput.focus();
+      hideBanner();
     });
 
     // ---------- Demo trials (3 free runs per visitor; the server is the authority) ----------
@@ -1256,7 +1196,7 @@
       try { localStorage.setItem(TRIAL_KEY, String(memoryUsed)); } catch (e) { /* storage blocked: memory still counts */ }
     }
     function trialsLeft() { return TRIAL_LIMIT - trialsUsed(); }
-    function idleLabel() { return trialsLeft() > 0 ? 'Run Live Extraction' : 'Unlock Unlimited Runs \u2014 View Plans'; }
+    function idleLabel() { return trialsLeft() > 0 ? '▶ Run Live Extraction' : 'Unlock Unlimited Runs — View Plans ↓'; }
     function renderTrials() {
       var left = trialsLeft();
       $('trials-text').textContent = 'Demo Trials: ' + left + ' of ' + TRIAL_LIMIT + ' remaining';
@@ -1296,6 +1236,7 @@
     var bar = $('progress-bar');
     var statusEl = $('progress-status');
     var timers = [];
+    var elapsedTicker = null;
     var startedAt = 0;
 
     function setStep(index) {
@@ -1306,30 +1247,35 @@
       startedAt = performance.now();
       setStep(0);
       clearDetected();
-      bar.style.width = '6%';
+      $('elapsed-time').textContent = '0.0';
+      bar.style.width = '4%';
       statusEl.textContent = 'Running';
-      statusEl.className = 'font-mono text-xs text-pulse';
-      var plan = [[600, '14%'], [2200, '30%', 1], [4200, '52%'], [5600, '68%', 2], [7000, '82%', 3], [10000, '90%']];
+      statusEl.dataset.state = 'running';
+      elapsedTicker = window.setInterval(function () {
+        $('elapsed-time').textContent = ((performance.now() - startedAt) / 1000).toFixed(1);
+      }, 100);
+      var plan = [[700, '18%'], [2100, '42%', 1], [3900, '67%', 2], [5700, '86%', 3]];
       plan.forEach(function (p) {
         timers.push(setTimeout(function () { bar.style.width = p[1]; if (p[2] !== undefined) setStep(p[2]); }, p[0]));
       });
     }
     function finishProgress(ok) {
       clearTimers();
+      if (elapsedTicker) { clearInterval(elapsedTicker); elapsedTicker = null; }
+      if (startedAt) $('elapsed-time').textContent = ((performance.now() - startedAt) / 1000).toFixed(1);
       if (ok) {
         setStep(steps.length);
         bar.style.width = '100%';
-        bar.classList.replace('bg-pulse', 'bg-gain');
         statusEl.textContent = 'Complete';
-        statusEl.className = 'font-mono text-xs text-gain';
+        statusEl.dataset.state = 'complete';
       } else {
         steps.forEach(function (s) { s.setAttribute('data-state', 'idle'); });
         bar.style.width = '0%';
         statusEl.textContent = 'Stopped';
-        statusEl.className = 'font-mono text-xs text-red-300';
+        statusEl.dataset.state = 'error';
       }
     }
-    function clearTimers() { timers.forEach(clearTimeout); timers = []; bar.classList.replace('bg-gain', 'bg-pulse'); }
+    function clearTimers() { timers.forEach(clearTimeout); timers = []; bar.classList.remove('is-complete'); }
 
     var runBtn = $('run-btn');
     function setBusy(busy) {
@@ -1338,7 +1284,30 @@
       $('run-icon').classList.toggle('hidden', busy);
       $('run-spinner').classList.toggle('hidden', !busy);
       runBtn.querySelector('.run-label').textContent = busy ? 'Extracting…' : idleLabel();
+      runBtn.classList.toggle('is-loading', busy);
     }
+
+    function showFallback(url, status) {
+      var mainPanel = document.querySelector('.sandbox-monitor .sandbox-panel-inner');
+      var card = $('fallback-card');
+      var subject = 'Free sample workbook request — WebTrack';
+      var body = 'Hello WebTrack,\n\nPlease prepare a free sample .xlsx for this target URL: ' + url + '\n\nThe demo returned HTTP ' + status + '.\n\nThank you.';
+      $('fallback-mail').href = 'mailto:hello@webtrack.io?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+      mainPanel.hidden = true;
+      card.hidden = false;
+      card.classList.add('is-visible');
+      $('progress-status').textContent = status === 403 ? 'Protected' : 'Custom layout';
+      $('progress-status').dataset.state = 'error';
+    }
+    $('fallback-reset').addEventListener('click', function () {
+      $('fallback-card').hidden = true;
+      $('fallback-card').classList.remove('is-visible');
+      document.querySelector('.sandbox-monitor .sandbox-panel-inner').hidden = false;
+      statusEl.textContent = 'Idle';
+      statusEl.dataset.state = 'idle';
+      bar.style.width = '0%';
+      $('elapsed-time').textContent = '0.0';
+    });
 
     // ---------- Submit ----------
     function validate(payload) {
@@ -1350,6 +1319,14 @@
       return null;
     }
 
+    runBtn.addEventListener('click', function (e) {
+      if (trialsLeft() <= 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        scrollToPricing();
+      }
+    });
+
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       hideBanner();
@@ -1358,7 +1335,7 @@
         scrollToPricing();
         return;
       }
-      var payload = activePreset ? { preset: activePreset } : { url: urlInput.value.trim() };
+      var payload = { url: urlInput.value.trim(), preset: activePreset || null };
       var invalid = validate(payload);
       if (invalid) { showBanner('error', 'Check the form', invalid); return; }
       run(payload);
@@ -1378,7 +1355,8 @@
         if (res.status === 429) {
           var retry = res.headers.get('Retry-After');
           finishProgress(false);
-          if (/free demo trials/i.test(errorText(body))) {
+          if (typeof body.trials_remaining === 'number') syncTrialsFromServer(body.trials_remaining);
+          if (/free demo trials/i.test(errorText(body)) || body.trials_remaining === 0) {
             setTrialsUsed(TRIAL_LIMIT);
             renderTrials();
             showBanner('warn', 'All 3 free demo trials have been used', errorText(body));
@@ -1388,13 +1366,27 @@
           }
           return;
         }
-        if (res.status === 400 || res.status === 422) {
+        if (res.status === 403 || res.status === 422) {
           finishProgress(false);
-          showBanner('error', res.status === 422 ? 'No items found on that page' : 'Request could not be validated',
-            errorText(body) || 'The engine could not use that URL.');
+          showFallback(payload.url, res.status);
+          showBanner('warn', res.status === 403 ? 'Target access is protected' : 'Custom page structure detected', errorText(body) || 'The demo could not safely extract this target. You can request a free sample workbook.');
           return;
         }
-        if (res.status === 404 || res.status === 405) { return completeRun(sampleRun(payload), true); }
+        if (res.status === 400) {
+          finishProgress(false);
+          showBanner('error', 'Request could not be validated', errorText(body) || 'The engine could not use that URL.');
+          return;
+        }
+        if (res.status === 404 || res.status === 405) {
+          finishProgress(false);
+          showBanner('error', 'Demo endpoint unavailable', 'The server did not expose the expected /api/demo-run endpoint. No sample data has been substituted.');
+          return;
+        }
+        if (res.status === 502) {
+          finishProgress(false);
+          showBanner('error', 'Extraction gateway error (502)', errorText(body) || 'The target could not be reached through the extraction gateway. Please retry or request a sample workbook.');
+          return;
+        }
         if (!res.ok) {
           finishProgress(false);
           showBanner('error', 'Extraction failed (' + res.status + ')', errorText(body) || 'The engine hit an unexpected error. Please retry.');
@@ -1402,8 +1394,8 @@
         }
         completeRun(body, false);
       }).catch(function () {
-        // No backend reachable (static preview): show a sample run so the UI can be reviewed end-to-end.
-        completeRun(sampleRun(payload), true);
+        finishProgress(false);
+        showBanner('error', 'Could not reach WebTrack', 'The API request failed before a response was received. Check that the FastAPI server is running and try again.');
       }).then(function () { setBusy(false); });
     }
 
@@ -1430,9 +1422,10 @@
         total: total,
         valid: valid,
         quarantined: num(s.quarantined, s.skipped, s.quarantined_skipped, Math.max(total - valid, 0)),
-        duration: num(s.duration_s, s.duration, s.run_duration, 0),
+        duration: num(s.duration_s, s.duration, s.run_duration, startedAt ? (performance.now() - startedAt) / 1000 : 0),
         rows: rows,
         detected: data.detected_selectors || null,
+        downloads: data.downloads || null,
         trialsRemaining: (typeof data.trials_remaining === 'number') ? data.trials_remaining : null
       };
     }
@@ -1441,7 +1434,10 @@
     function completeRun(data, isSample) {
       var d = normalize(data);
       var elapsed = performance.now() - startedAt;
-      if (!isSample && d.trialsRemaining !== null) syncTrialsFromServer(d.trialsRemaining);
+      if (!isSample) {
+        if (d.trialsRemaining !== null) syncTrialsFromServer(d.trialsRemaining);
+        else { setTrialsUsed(trialsUsed() + 1); renderTrials(); }
+      }
       // Let the progress read as finished before the dashboard appears.
       setTimeout(function () {
         finishProgress(true);
@@ -1462,9 +1458,10 @@
       $('kpi-valid-rate').textContent = d.total ? ((d.valid / d.total) * 100).toFixed(1) + '% pass rate' : '—';
 
       var id = encodeURIComponent(d.runId);
-      $('dl-xlsx').href = '/api/download/' + id + '/xlsx';
-      $('dl-csv').href = '/api/download/' + id + '/csv';
-      $('dl-json').href = '/api/download/' + id + '/json';
+      var downloads = d.downloads || {};
+      $('dl-xlsx').href = downloads.xlsx || downloads.excel || '/api/download/' + id + '/xlsx';
+      $('dl-csv').href = downloads.csv || '/api/download/' + id + '/csv';
+      $('dl-json').href = downloads.json || '/api/download/' + id + '/json';
 
       var anyNumeric = d.rows.some(function (r) { return parsePrice(r.price) !== null; });
       $('value-col').textContent = anyNumeric ? 'Price' : 'Value';
@@ -1499,13 +1496,14 @@
     // ---------- Auto-detected structure (selectors come from the page, so they are only ever shown as text) ----------
     var MODE_LABELS = { auto_dom: 'Auto-Detected', json_ld: 'JSON-LD', preset: 'Preset', manual: 'Manual' };
     function clearDetected() {
-      ['det-item', 'det-title', 'det-price', 'det-mode'].forEach(function (id) { $(id).textContent = '\u2014'; $(id).removeAttribute('title'); });
+      ['det-source', 'det-item', 'det-title', 'det-price', 'det-mode'].forEach(function (id) { $(id).textContent = '\u2014'; $(id).removeAttribute('title'); });
       $('det-price-label').textContent = 'Price / Value';
       $('det-js').textContent = 'Waiting for a run';
     }
     function renderDetected(det) {
       if (!det) { clearDetected(); return; }
       var put = function (id, value) { $(id).textContent = value || '\u2014'; $(id).title = value || ''; };
+      put('det-source', MODE_LABELS[det.source] || det.source || det.source_type || (det.javascript_rendered ? 'JavaScript rendered' : 'HTML / DOM'));
       put('det-item', det.item_selector);
       put('det-title', det.title_selector);
       put('det-price', det.price_selector);
@@ -1643,6 +1641,7 @@
 
     // ---------- Init ----------
     selectPreset('ecommerce');
+    syncClearButton();
     renderTrials();
 
     // Optional preview hook: lets a host page open the dashboard in a given state.
