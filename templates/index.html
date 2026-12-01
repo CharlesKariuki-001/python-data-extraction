@@ -598,105 +598,443 @@
 </section>
 
 
-    <!-- ============ SANDBOX ============ -->
-    <section id="sandbox" class="scroll-mt-20 border-t border-slate-800/80 bg-[#0B111C]">
-      <div class="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
-        <div class="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h2 class="text-2xl font-semibold tracking-tight sm:text-3xl">Live Extraction Sandbox</h2>
-            <p class="mt-2 max-w-2xl text-mute">Click a preset or paste any public catalog URL. WebTrack finds the items, titles and prices by itself, with no CSS selectors to type.</p>
-          </div>
-          <span class="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-gain/30 bg-gain/10 px-3 py-1.5 text-xs font-medium text-gain">
-            <span class="live-dot h-1.5 w-1.5 rounded-full bg-gain text-gain"></span>
-            System Operational
-          </span>
+    
+<!-- =================================================
+     WEBTRACK — LIVE EXTRACTION WORKSTATION
+     ================================================= -->
+
+<section id="sandbox" class="scroll-mt-20">
+
+  <div class="sandbox-shell mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
+
+    <!-- SECTION HEADING -->
+    <div class="mb-8 flex flex-col justify-between gap-5 sm:mb-10 sm:flex-row sm:items-end">
+
+      <div class="sandbox-heading">
+        <span class="sandbox-eyebrow">Interactive workspace / 01</span>
+
+        <h2 class="mt-3 text-3xl font-semibold tracking-[-0.04em] text-white sm:text-4xl">
+          Live Extraction
+          <span class="text-cyan-400">Sandbox.</span>
+        </h2>
+
+        <p class="mt-3 max-w-2xl text-sm leading-7 text-slate-400 sm:text-base">
+          Give WebTrack a catalog URL. The engine discovers product records,
+          identifies prices, validates the results and prepares your report
+          automatically.
+        </p>
+      </div>
+
+      <!-- Operational status -->
+      <div class="flex shrink-0 items-center gap-3 self-start rounded-lg border border-emerald-400/15 bg-emerald-400/[0.045] px-3.5 py-2.5 sm:self-auto">
+        <span class="relative flex h-2 w-2">
+          <span class="absolute inset-0 animate-ping rounded-full bg-emerald-400 opacity-40"></span>
+          <span class="relative h-2 w-2 rounded-full bg-emerald-400"></span>
+        </span>
+        <div>
+          <p class="text-[10px] font-semibold uppercase tracking-[1.5px] text-emerald-300">System operational</p>
+          <p class="mt-0.5 font-mono text-[9px] text-slate-500">ENGINE / READY</p>
         </div>
+      </div>
+    </div>
 
-        <!-- Alert banner -->
-        <div id="alert-banner" role="alert" class="mt-6 hidden"></div>
+    <!-- JS CONTROLLED ALERT -->
+    <div
+      id="alert-banner"
+      role="alert"
+      class="mt-6 hidden"
+    ></div>
 
-        <div class="mt-8 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-          <!-- Form -->
-          <form id="extract-form" novalidate class="glass rounded-2xl border border-slate-800/80 p-5 sm:p-6">
-            <p class="text-sm font-medium text-ink">Quick-test presets</p>
-            <div class="mt-3 flex flex-wrap gap-2" id="preset-pills">
-              <button type="button" data-preset="ecommerce" class="preset-pill btn rounded-lg border border-slate-700 bg-obsidian px-3 py-2 text-left text-sm text-mute hover:border-pulse/50 hover:text-ink">
-                <span class="block font-medium text-ink">E-Commerce Price Monitor</span>
-                <span class="block font-mono text-xs">books.toscrape.com</span>
-              </button>
-              <button type="button" data-preset="dynamic_js" class="preset-pill btn rounded-lg border border-slate-700 bg-obsidian px-3 py-2 text-left text-sm text-mute hover:border-pulse/50 hover:text-ink">
-                <span class="block font-medium text-ink">Dynamic JS Catalog</span>
-                <span class="block font-mono text-xs">quotes.toscrape.com/js/</span>
-              </button>
+    <!-- MAIN WORKSPACE -->
+    <div class="grid items-stretch gap-5 lg:grid-cols-[1.08fr_.92fr] lg:gap-6">
+
+      <!-- =====================================
+           LEFT: EXTRACTION WORKSPACE
+           ===================================== -->
+
+      <form
+        id="extract-form"
+        novalidate
+        class="sandbox-panel p-5 sm:p-7 lg:p-8"
+      >
+
+        <div class="sandbox-panel-inner">
+
+          <!-- Panel header -->
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <p class="sandbox-panel-label">Input configuration</p>
+              <h3 class="mt-1.5 text-lg font-semibold tracking-tight text-white">
+                Configure extraction
+              </h3>
             </div>
 
-            <div class="mt-6">
-              <label class="block">
-                <span class="flex flex-wrap items-center justify-between gap-2">
-                  <span class="text-sm text-mute">Target URL</span>
-                  <span class="whitespace-nowrap rounded-md border border-pulse/30 bg-pulse/10 px-2 py-0.5 text-xs font-medium text-pulse">Public Demo Capped at 2 Pages</span>
-                </span>
-                <input id="f-url" name="url" type="url" required autocomplete="off" spellcheck="false" placeholder="https://books.toscrape.com/" aria-describedby="url-help" class="mt-1.5 w-full rounded-lg border border-slate-700 bg-obsidian px-3 py-2.5 font-mono text-sm text-ink placeholder:text-slate-600 focus:border-pulse focus:outline-none focus:ring-2 focus:ring-pulse/20" />
+            <span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-cyan-400/15 bg-cyan-400/[0.06] text-cyan-300">
+              <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/>
+                <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>
+              </svg>
+            </span>
+          </div>
+
+          <div class="sandbox-divider my-6"></div>
+
+          <!-- Presets -->
+          <div>
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <label class="text-xs font-semibold text-slate-300">
+                Start with a sample target
               </label>
-              <p id="url-help" class="mt-2 text-xs leading-relaxed text-slate-500">Or paste any public product or catalog URL above. WebTrack auto-detects repeating items &amp; prices.</p>
+              <span class="sandbox-panel-label">Quick presets</span>
             </div>
 
-            <div class="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
-              <button id="run-btn" type="submit" class="btn btn-run inline-flex w-full items-center justify-center gap-2 rounded-lg bg-pulse px-5 py-3 text-sm font-semibold text-obsidian hover:bg-cyan-400 disabled:cursor-not-allowed disabled:bg-pulse/60 sm:w-auto">
-                <svg id="run-icon" class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>
-                <svg id="run-spinner" class="spinner hidden h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 3a9 9 0 1 0 9 9" stroke-linecap="round"/></svg>
-                <span class="run-label whitespace-nowrap">Run Live Extraction</span>
+            <div id="preset-pills">
+
+              <button
+                type="button"
+                data-preset="ecommerce"
+                class="preset-pill btn text-left"
+              >
+                <span class="flex items-center justify-between gap-2">
+                  <span>E-Commerce Price Monitor</span>
+                  <svg class="h-3.5 w-3.5 shrink-0 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M7 17 17 7M7 7h10v10"/>
+                  </svg>
+                </span>
+                <span class="block font-mono text-[10px]">books.toscrape.com</span>
               </button>
-              <span id="trials-badge" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full border border-slate-700 bg-obsidian px-3 py-1.5 font-mono text-xs text-mute" aria-live="polite">
-                <span id="trials-dot" class="h-1.5 w-1.5 rounded-full bg-gain"></span>
-                <span id="trials-text">Demo Trials: 3 of 3 remaining</span>
+
+              <button
+                type="button"
+                data-preset="dynamic_js"
+                class="preset-pill btn text-left"
+              >
+                <span class="flex items-center justify-between gap-2">
+                  <span>Dynamic JS Catalog</span>
+                  <svg class="h-3.5 w-3.5 shrink-0 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M7 17 17 7M7 7h10v10"/>
+                  </svg>
+                </span>
+                <span class="block font-mono text-[10px]">quotes.toscrape.com/js/</span>
+              </button>
+
+            </div>
+          </div>
+
+          <!-- URL input -->
+          <div class="mt-7">
+
+            <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <label for="f-url" class="text-xs font-semibold text-slate-300">
+                Target website
+              </label>
+
+              <span class="inline-flex items-center gap-1.5 rounded-md border border-cyan-400/15 bg-cyan-400/[0.06] px-2.5 py-1 font-mono text-[9px] font-semibold uppercase tracking-wider text-cyan-300">
+                <span class="h-1.5 w-1.5 rounded-full bg-cyan-400"></span>
+                2-page demo limit
               </span>
             </div>
-          </form>
 
-          <!-- Execution progress -->
-          <aside class="glass flex flex-col rounded-2xl border border-slate-800/80 p-5 sm:p-6" aria-live="polite">
-            <div class="flex items-center justify-between">
-              <p class="text-sm font-medium text-ink">Execution</p>
-              <span id="progress-status" class="font-mono text-xs text-mute">Idle</span>
+            <div class="sandbox-url-wrap">
+              <input
+                id="f-url"
+                name="url"
+                type="url"
+                required
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="https://books.toscrape.com/"
+                aria-describedby="url-help"
+                class="w-full font-mono text-sm"
+              />
             </div>
-            <div class="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-              <div id="progress-bar" class="h-full w-0 rounded-full bg-pulse"></div>
-            </div>
-            <ol class="mt-6 space-y-5" id="steps">
-              <li class="step flex items-start gap-3" data-state="idle">
-                <span class="step-dot mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-slate-600"></span>
-                <div><p class="step-label text-sm text-mute">1. Fetching &amp; Rendering Page...</p><p class="mt-0.5 text-xs text-slate-500">Headless Chromium, scripts run when the page needs them, pagination followed</p></div>
-              </li>
-              <li class="step flex items-start gap-3" data-state="idle">
-                <span class="step-dot mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-slate-600"></span>
-                <div><p class="step-label text-sm text-mute">2. Auto-Detecting Repeating Cards &amp; Fields...</p><p class="mt-0.5 text-xs text-slate-500">DOM structure and JSON-LD scan</p></div>
-              </li>
-              <li class="step flex items-start gap-3" data-state="idle">
-                <span class="step-dot mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-slate-600"></span>
-                <div><p class="step-label text-sm text-mute">3. Cleaning &amp; Validating Records...</p><p class="mt-0.5 text-xs text-slate-500">Price parsing, de-duplication, quarantine rules</p></div>
-              </li>
-              <li class="step flex items-start gap-3" data-state="idle">
-                <span class="step-dot mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-slate-600"></span>
-                <div><p class="step-label text-sm text-mute">4. Building Styled Excel Report...</p><p class="mt-0.5 text-xs text-slate-500">Demo file: Valid and Quarantined tabs. Retainers add Summary, New, Changed, Removed, Returned</p></div>
-              </li>
-            </ol>
 
-            <div id="detected-card" class="mt-6 rounded-xl border border-slate-800 bg-obsidian/60 p-4">
-              <div class="flex items-center justify-between gap-2">
-                <p class="text-sm font-medium text-ink">Auto-Detected Structure</p>
-                <span id="det-js" class="font-mono text-[11px] text-slate-500">Waiting for a run</span>
+            <p id="url-help" class="mt-2.5 flex items-start gap-2 text-[11px] leading-5 text-slate-500">
+              <svg class="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/>
+                <path d="M12 11v5M12 8h.01"/>
+              </svg>
+              Paste a public product or catalog URL. WebTrack attempts to identify repeating product records and their price fields.
+            </p>
+          </div>
+
+          <!-- Extraction action -->
+          <div class="mt-7">
+
+            <button
+              id="run-btn"
+              type="submit"
+              class="btn btn-run inline-flex w-full items-center justify-center gap-2.5 px-5 py-3 text-sm font-bold text-[#061018] sm:w-auto"
+            >
+              <svg
+                id="run-icon"
+                class="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path d="M7 4.5v15l13-7.5z"/>
+              </svg>
+
+              <svg
+                id="run-spinner"
+                class="spinner hidden h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                aria-hidden="true"
+              >
+                <path d="M12 3a9 9 0 1 0 9 9" stroke-linecap="round"/>
+              </svg>
+
+              <span class="run-label whitespace-nowrap">Run Live Extraction</span>
+            </button>
+
+            <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+
+              <div class="flex items-center gap-2">
+                <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+                <span class="text-[10px] text-slate-500">Ready to process a target</span>
               </div>
-              <dl class="mt-3 space-y-2 text-xs">
-                <div class="flex items-center justify-between gap-3"><dt class="shrink-0 text-mute">Container</dt><dd class="min-w-0"><code id="det-item" class="block max-w-[14rem] truncate rounded-md border border-slate-700 bg-panel px-2 py-0.5 font-mono text-slate-300">&mdash;</code></dd></div>
-                <div class="flex items-center justify-between gap-3"><dt class="shrink-0 text-mute">Title</dt><dd class="min-w-0"><code id="det-title" class="block max-w-[14rem] truncate rounded-md border border-slate-700 bg-panel px-2 py-0.5 font-mono text-slate-300">&mdash;</code></dd></div>
-                <div class="flex items-center justify-between gap-3"><dt id="det-price-label" class="shrink-0 text-mute">Price / Value</dt><dd class="min-w-0"><code id="det-price" class="block max-w-[14rem] truncate rounded-md border border-slate-700 bg-panel px-2 py-0.5 font-mono text-slate-300">&mdash;</code></dd></div>
-                <div class="flex items-center justify-between gap-3"><dt class="shrink-0 text-mute">Mode</dt><dd><span id="det-mode" class="inline-block rounded-full border border-slate-700 px-2 py-0.5 text-slate-300">&mdash;</span></dd></div>
-              </dl>
+
+              <span
+                id="trials-badge"
+                class="inline-flex items-center justify-center gap-2 rounded-full border px-3 py-2 font-mono text-[10px] text-slate-400"
+                aria-live="polite"
+              >
+                <span id="trials-dot" class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+                <span id="trials-text">Demo Trials: 3 of 3 remaining</span>
+              </span>
+
             </div>
-            <p class="mt-auto pt-6 text-xs leading-relaxed text-slate-500">Each visitor gets 3 free demo runs. Production pipelines run on your schedule with no page cap.</p>
-          </aside>
+          </div>
+
+          <!-- Bottom information -->
+          <div class="sandbox-divider my-6"></div>
+
+          <div class="flex items-start gap-3">
+            <span class="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-md bg-slate-800/80 text-slate-400">
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3 3 7.5l9 4.5 9-4.5L12 3Z"/>
+                <path d="m3 12 9 4.5 9-4.5M3 16.5 12 21l9-4.5"/>
+              </svg>
+            </span>
+            <div>
+              <p class="text-xs font-medium text-slate-300">Automatic discovery</p>
+              <p class="mt-1 text-[11px] leading-5 text-slate-500">
+                No CSS selectors to configure manually. The engine examines the page structure and identifies candidate product fields.
+              </p>
+            </div>
+          </div>
+
         </div>
+      </form>
+
+
+      <!-- =====================================
+           RIGHT: EXECUTION MONITOR
+           ===================================== -->
+
+      <aside
+        class="sandbox-panel sandbox-monitor flex flex-col p-5 sm:p-7"
+        aria-live="polite"
+      >
+
+        <div class="sandbox-panel-inner flex flex-1 flex-col">
+
+          <!-- Monitor heading -->
+          <div class="sandbox-monitor-header">
+            <div>
+              <p class="sandbox-panel-label">System telemetry / 02</p>
+              <h3 class="mt-1.5 text-lg font-semibold tracking-tight text-white">
+                Execution monitor
+              </h3>
+            </div>
+
+            <span
+              id="progress-status"
+              class="rounded-md border border-slate-700/80 bg-slate-950/50 px-2.5 py-1.5 font-mono text-[10px] text-slate-400"
+            >
+              Idle
+            </span>
+          </div>
+
+          <!-- Progress -->
+          <div class="mt-5">
+            <div class="mb-2 flex items-center justify-between">
+              <span class="text-[10px] font-semibold uppercase tracking-[1.5px] text-slate-500">
+                Pipeline progress
+              </span>
+              <span class="font-mono text-[10px] text-cyan-300">LIVE</span>
+            </div>
+
+            <div class="sandbox-progress-track">
+              <div
+                id="progress-bar"
+                class="h-full w-0"
+              ></div>
+            </div>
+          </div>
+
+          <!-- Process stages -->
+          <div class="mt-7">
+            <div class="mb-4 flex items-center justify-between">
+              <p class="sandbox-panel-label">Processing sequence</p>
+              <span class="font-mono text-[9px] text-slate-600">04 STAGES</span>
+            </div>
+
+            <ol id="steps" class="space-y-3">
+
+              <li class="step flex items-start gap-3" data-state="idle">
+                <span class="step-dot mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-slate-600"></span>
+                <div>
+                  <p class="step-label text-xs font-medium text-slate-400">
+                    1. Fetching &amp; Rendering Page...
+                  </p>
+                  <p class="mt-1 text-[10px] leading-5 text-slate-500">
+                    Headless Chromium, scripts run when required, pagination followed
+                  </p>
+                </div>
+              </li>
+
+              <li class="step flex items-start gap-3" data-state="idle">
+                <span class="step-dot mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-slate-600"></span>
+                <div>
+                  <p class="step-label text-xs font-medium text-slate-400">
+                    2. Auto-Detecting Repeating Cards &amp; Fields...
+                  </p>
+                  <p class="mt-1 text-[10px] leading-5 text-slate-500">
+                    DOM structure and JSON-LD scan
+                  </p>
+                </div>
+              </li>
+
+              <li class="step flex items-start gap-3" data-state="idle">
+                <span class="step-dot mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-slate-600"></span>
+                <div>
+                  <p class="step-label text-xs font-medium text-slate-400">
+                    3. Cleaning &amp; Validating Records...
+                  </p>
+                  <p class="mt-1 text-[10px] leading-5 text-slate-500">
+                    Price parsing, de-duplication and quarantine rules
+                  </p>
+                </div>
+              </li>
+
+              <li class="step flex items-start gap-3" data-state="idle">
+                <span class="step-dot mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-slate-600"></span>
+                <div>
+                  <p class="step-label text-xs font-medium text-slate-400">
+                    4. Building Styled Excel Report...
+                  </p>
+                  <p class="mt-1 text-[10px] leading-5 text-slate-500">
+                    Valid and Quarantined tabs. Retainers add Summary, New, Changed, Removed and Returned
+                  </p>
+                </div>
+              </li>
+
+            </ol>
+          </div>
+
+          <!-- Detected structure -->
+          <div
+            id="detected-card"
+            class="mt-7 p-4 sm:p-5"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p class="text-xs font-semibold text-slate-200">
+                  Structure inspector
+                </p>
+                <p class="mt-1 text-[9px] uppercase tracking-[1.3px] text-slate-600">
+                  Extracted page intelligence
+                </p>
+              </div>
+
+              <span
+                id="det-js"
+                class="rounded-md border border-slate-700/80 bg-slate-900/80 px-2 py-1 font-mono text-[9px] text-slate-500"
+              >
+                Waiting for a run
+              </span>
+            </div>
+
+            <div class="my-4 h-px bg-white/[0.07]"></div>
+
+            <dl class="space-y-3">
+
+              <div class="flex items-center justify-between gap-3">
+                <dt class="text-[11px] text-slate-500">Container</dt>
+                <dd class="min-w-0">
+                  <code id="det-item" class="block max-w-[14rem] truncate rounded-md border px-2 py-1 font-mono text-[10px]">&mdash;</code>
+                </dd>
+              </div>
+
+              <div class="flex items-center justify-between gap-3">
+                <dt class="text-[11px] text-slate-500">Title field</dt>
+                <dd class="min-w-0">
+                  <code id="det-title" class="block max-w-[14rem] truncate rounded-md border px-2 py-1 font-mono text-[10px]">&mdash;</code>
+                </dd>
+              </div>
+
+              <div class="flex items-center justify-between gap-3">
+                <dt id="det-price-label" class="text-[11px] text-slate-500">Price / Value</dt>
+                <dd class="min-w-0">
+                  <code id="det-price" class="block max-w-[14rem] truncate rounded-md border px-2 py-1 font-mono text-[10px]">&mdash;</code>
+                </dd>
+              </div>
+
+              <div class="flex items-center justify-between gap-3">
+                <dt class="text-[11px] text-slate-500">Detection mode</dt>
+                <dd>
+                  <span
+                    id="det-mode"
+                    class="inline-block rounded-md border border-slate-700 bg-slate-900/70 px-2 py-1 text-[10px] text-slate-300"
+                  >
+                    &mdash;
+                  </span>
+                </dd>
+              </div>
+
+            </dl>
+          </div>
+
+          <!-- Monitor footer -->
+          <div class="mt-auto pt-6">
+            <div class="sandbox-divider mb-4"></div>
+
+            <div class="flex items-start gap-2.5">
+              <svg class="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/>
+                <path d="M12 11v5M12 8h.01"/>
+              </svg>
+
+              <p class="text-[10px] leading-5 text-slate-500">
+                Each visitor gets 3 free demo runs. Production pipelines run on your schedule with no page cap.
+              </p>
+            </div>
+          </div>
+
+        </div>
+      </aside>
+
+    </div>
+
+    <!-- BOTTOM WORKSPACE IDENTIFIER -->
+    <div class="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.07] pt-5">
+      <span class="font-mono text-[9px] uppercase tracking-[1.7px] text-slate-600">
+        WebTrack / Extraction environment
+      </span>
+
+      <span class="font-mono text-[9px] uppercase tracking-[1.5px] text-slate-600">
+        Browser intelligence · Data validation · Reporting
+      </span>
+    </div>
+
+  </div>
+</section>
+
 
         <!-- ============ RESULTS ============ -->
         <div id="results" class="mt-12 hidden scroll-mt-24">
