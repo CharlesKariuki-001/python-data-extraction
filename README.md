@@ -1,4 +1,4 @@
-# SentinelPulse (`python-data-extraction`)
+# WebTrack (`python-data-extraction`)
 
 ![tests](https://github.com/CharlesKariuki-001/python-data-extraction/actions/workflows/tests.yml/badge.svg)
 
@@ -264,8 +264,8 @@ wrapper** for showing the idea quickly: it does not use the notebook, alerts or 
 To host it, build the included `Dockerfile` (Render and Hugging Face Spaces both accept it):
 
 ```bash
-docker build -t sentinelpulse .
-docker run --rm -p 7860:7860 sentinelpulse
+docker build -t webtrack .
+docker run --rm -p 7860:7860 webtrack
 ```
 
 ## Looking after many sites
