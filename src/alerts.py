@@ -1,3 +1,4 @@
+
 """
 Alerts: decide WHEN to tell the client something, and WHAT the message says.
 
@@ -37,8 +38,12 @@ COLOR_PROBLEM = 0xE74C3C            # red
 COLOR_CHANGES = 0x2ECC71            # green
 COLOR_BASELINE = 0x3498DB           # blue
 
-SECTION_ORDER = (("changed", "Changed"), ("new", "New"),
-                 ("removed", "Removed"), ("returned", "Returned"))
+SECTION_ORDER = (
+    ("changed", "Changed"),
+    ("new", "New"),
+    ("removed", "Removed"),
+    ("returned", "Returned"),
+)
 
 
 @dataclass(frozen=True)
@@ -106,7 +111,11 @@ def _percent_text(percent) -> str:
 
 
 def _details(record: dict, fields) -> dict:
-    return {f: _clean(record.get(f)) for f in fields if _clean(record.get(f))}
+    return {
+        f: _clean(record.get(f))
+        for f in fields
+        if _clean(record.get(f))
+    }
 
 
 def _glance(label: str, details: dict) -> str:
@@ -121,39 +130,70 @@ def _change_dicts(item: dict) -> tuple:
 
 def _item_text(kind: str, item: dict, details: dict) -> str:
     label = _clean(item["label"])
+
     if kind in ("changed", "returned") and item["changes"]:
-        parts = [f"{c['field']} {_shown(c['old'])} → {_shown(c['new'])}{_percent_text(c['percent'])}"
-                 for c in item["changes"]]
+        parts = [
+            f"{c['field']} {_shown(c['old'])} → {_shown(c['new'])}{_percent_text(c['percent'])}"
+            for c in item["changes"]
+        ]
         return _clip(f"{label}: " + "; ".join(parts), ITEM_TEXT_LIMIT)
+
     return _clip(_glance(label, details), ITEM_TEXT_LIMIT)
 
 
 def _biggest_drop_first(items):
     """Price drops lead the list; items with no percentage go last."""
+
     def key(item):
-        percents = [c["percent"] for c in item["changes"] if c["percent"] is not None]
+        percents = [
+            c["percent"]
+            for c in item["changes"]
+            if c["percent"] is not None
+        ]
         return min(percents) if percents else float("inf")
+
     return sorted(items, key=key)
 
 
 def _problems(changes: dict) -> list:
     problems = []
-    if changes["suspicious"]:
-        problems.append(f"Removals were held back: {changes['suspicious_reason']}. "
-                        "Check the site and the selectors.")
+
+    if changes["suspicious"] and changes["baseline"]:
+        problems.append(
+            f"Monitoring could not start: {changes['suspicious_reason']}. "
+            "Check the page address and the selectors."
+        )
+
+    elif changes["suspicious"]:
+        problems.append(
+            f"Removals were held back: {changes['suspicious_reason']}. "
+            "Check the site and the selectors."
+        )
+
     if not changes["scrape_complete"]:
-        problems.append("Some pages could not be loaded, so removals were not checked.")
+        problems.append(
+            "Some pages could not be loaded, so removals were not checked."
+        )
+
     return problems
 
 
 def _news_summary(counts: dict) -> str:
-    parts = [f"{counts[k]} {k}" for k in ("changed", "new", "removed", "returned") if counts[k]]
+    parts = [
+        f"{counts[k]} {k}"
+        for k in ("changed", "new", "removed", "returned")
+        if counts[k]
+    ]
     return " · ".join(parts)
 
 
 # ------------------------------------------------------------- the decision
 
-def build_alert(changes: dict, settings: AlertSettings, glance_fields=()) -> Optional[Alert]:
+def build_alert(
+    changes: dict,
+    settings: AlertSettings,
+    glance_fields=(),
+) -> Optional[Alert]:
     """
     Decide whether this run deserves an alert and build it. None = stay quiet.
 
@@ -165,7 +205,14 @@ def build_alert(changes: dict, settings: AlertSettings, glance_fields=()) -> Opt
     baseline = changes["baseline"]
 
     # On the first run everything is "new", which is not news.
-    has_news = (not baseline) and any(counts[k] for k in ("new", "changed", "removed", "returned"))
+    has_news = (
+        (not baseline)
+        and any(
+            counts[k]
+            for k in ("new", "changed", "removed", "returned")
+        )
+    )
+
     include_news = has_news and "changes" in triggers
     problems = _problems(changes) if "problems" in triggers else []
     announce_baseline = baseline and "baseline" in triggers
@@ -174,41 +221,90 @@ def build_alert(changes: dict, settings: AlertSettings, glance_fields=()) -> Opt
         return None
 
     sections = []
+
     if include_news:
         for key, heading in SECTION_ORDER:
             source = changes[key]
+
             if not source:
                 continue
-            ordered = _biggest_drop_first(source) if key == "changed" else source
+
+            ordered = (
+                _biggest_drop_first(source)
+                if key == "changed"
+                else source
+            )
+
             shown = []
+
             for item in ordered[:settings.max_items]:
-                details = _details(item["record"], glance_fields) if key in ("new", "removed") else {}
-                shown.append(AlertItem(_clean(item["label"]), _item_text(key, item, details),
-                                       _change_dicts(item), details))
-            sections.append(AlertSection(key, heading, len(source), tuple(shown)))
+                details = (
+                    _details(item["record"], glance_fields)
+                    if key in ("new", "removed")
+                    else {}
+                )
+
+                shown.append(
+                    AlertItem(
+                        _clean(item["label"]),
+                        _item_text(key, item, details),
+                        _change_dicts(item),
+                        details,
+                    )
+                )
+
+            sections.append(
+                AlertSection(
+                    key,
+                    heading,
+                    len(source),
+                    tuple(shown),
+                )
+            )
 
     site = changes["site"]
+
     if problems:
         kind, title = "problem", f"⚠️ {site}: needs attention"
-        summary = (_news_summary(counts) if include_news
-                   else "A problem was detected. No changes were reported for this run.")
+        summary = (
+            _news_summary(counts)
+            if include_news
+            else "A problem was detected. No changes were reported for this run."
+        )
+
     elif include_news:
         kind, title = "changes", f"{site}: changes detected"
         summary = _news_summary(counts)
+
     else:
         kind, title = "baseline", f"✅ {site}: monitoring started"
-        summary = (f"{counts['new']} item(s) remembered as the starting point. "
-                   "You will be told when something changes.")
+        summary = (
+            f"{counts['new']} item(s) remembered as the starting point. "
+            "You will be told when something changes."
+        )
 
-    return Alert(kind, site, changes["run_id"], title, summary,
-                 tuple(problems), tuple(sections), dict(counts))
+    return Alert(
+        kind,
+        site,
+        changes["run_id"],
+        title,
+        summary,
+        tuple(problems),
+        tuple(sections),
+        dict(counts),
+    )
 
 
 # ----------------------------------------------------------- escaping text
 
 def escape_slack(text) -> str:
     """Slack treats & < > as control characters. <!channel> would ping everyone."""
-    return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return (
+        str(text)
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+    )
 
 
 # An invisible character. Placed after "@", it stops Discord from seeing a mention.
@@ -223,58 +319,147 @@ def escape_discord(text) -> str:
     A zero-width space after @ defuses @everyone, @here and <@123> mentions.
     Backslashes defuse markdown, including [text](url) links.
     """
-    return _DISCORD_MARKDOWN.sub(r"\\\1", str(text)).replace("@", "@" + ZERO_WIDTH_SPACE)
+    return _DISCORD_MARKDOWN.sub(
+        r"\\\1",
+        str(text),
+    ).replace("@", "@" + ZERO_WIDTH_SPACE)
 
 
 # --------------------------------------------------------------- formatters
 
 def _bullet_lines(section: AlertSection, escape) -> list:
-    lines = [f"• {escape(item.text)}" for item in section.items]
+    lines = [
+        f"• {escape(item.text)}"
+        for item in section.items
+    ]
+
     if section.hidden:
         lines.append(f"…and {section.hidden} more")
+
     return lines
 
 
 def format_slack(alert: Alert) -> dict:
     blocks = [
-        {"type": "header",
-         "text": {"type": "plain_text", "text": _clip(alert.title, SLACK_HEADER_LIMIT), "emoji": True}},
-        {"type": "section",
-         "text": {"type": "mrkdwn", "text": _clip(escape_slack(alert.summary), SLACK_SECTION_LIMIT)}},
+        {
+            "type": "header",
+            "text": {
+                "type": "plain_text",
+                "text": _clip(alert.title, SLACK_HEADER_LIMIT),
+                "emoji": True,
+            },
+        },
+        {
+            "type": "section",
+            "text": {
+                "type": "mrkdwn",
+                "text": _clip(
+                    escape_slack(alert.summary),
+                    SLACK_SECTION_LIMIT,
+                ),
+            },
+        },
     ]
+
     if alert.problems:
-        text = "*Needs attention*\n" + "\n".join(f"• {escape_slack(p)}" for p in alert.problems)
-        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": _clip(text, SLACK_SECTION_LIMIT)}})
+        text = (
+            "*Needs attention*\n"
+            + "\n".join(
+                f"• {escape_slack(p)}"
+                for p in alert.problems
+            )
+        )
+
+        blocks.append(
+            {
+                "type": "section",
+                "text": {
+                    "type": "mrkdwn",
+                    "text": _clip(text, SLACK_SECTION_LIMIT),
+                },
+            }
+        )
+
     for section in alert.sections:
-        text = f"*{section.heading} ({section.total})*\n" + "\n".join(_bullet_lines(section, escape_slack))
-        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": _clip(text, SLACK_SECTION_LIMIT)}})
-    return {"text": escape_slack(f"{alert.title}: {alert.summary}"), "blocks": blocks}
+        text = (
+            f"*{section.heading} ({section.total})*\n"
+            + "\n".join(_bullet_lines(section, escape_slack))
+        )
+
+        blocks.append(
+            {
+                "type": "section",
+                "text": {
+                    "type": "mrkdwn",
+                    "text": _clip(text, SLACK_SECTION_LIMIT),
+                },
+            }
+        )
+
+    return {
+        "text": escape_slack(f"{alert.title}: {alert.summary}"),
+        "blocks": blocks,
+    }
 
 
 def format_discord(alert: Alert) -> dict:
     parts = [escape_discord(alert.summary)]
+
     if alert.problems:
-        parts.append("**Needs attention**\n" + "\n".join(f"• {escape_discord(p)}" for p in alert.problems))
+        parts.append(
+            "**Needs attention**\n"
+            + "\n".join(
+                f"• {escape_discord(p)}"
+                for p in alert.problems
+            )
+        )
+
     for section in alert.sections:
-        parts.append(f"**{section.heading} ({section.total})**\n"
-                     + "\n".join(_bullet_lines(section, escape_discord)))
-    color = {"problem": COLOR_PROBLEM, "changes": COLOR_CHANGES, "baseline": COLOR_BASELINE,
-             "heartbeat": COLOR_BASELINE}[alert.kind]
+        parts.append(
+            f"**{section.heading} ({section.total})**\n"
+            + "\n".join(_bullet_lines(section, escape_discord))
+        )
+
+    color = {
+        "problem": COLOR_PROBLEM,
+        "changes": COLOR_CHANGES,
+        "baseline": COLOR_BASELINE,
+        "heartbeat": COLOR_BASELINE,
+    }[alert.kind]
+
     return {
-        "allowed_mentions": {"parse": []},          # nothing in this message may ping anyone
-        "embeds": [{
-            "title": _clip(escape_discord(alert.title), DISCORD_TITLE_LIMIT),
-            "description": _clip("\n\n".join(parts), DISCORD_DESCRIPTION_LIMIT),
-            "color": color,
-            **({"footer": {"text": f"Run {alert.run_id}"}} if alert.run_id else {}),
-        }],
+        "allowed_mentions": {
+            "parse": [],
+        },  # nothing in this message may ping anyone
+        "embeds": [
+            {
+                "title": _clip(
+                    escape_discord(alert.title),
+                    DISCORD_TITLE_LIMIT,
+                ),
+                "description": _clip(
+                    "\n\n".join(parts),
+                    DISCORD_DESCRIPTION_LIMIT,
+                ),
+                "color": color,
+                **(
+                    {"footer": {"text": f"Run {alert.run_id}"}}
+                    if alert.run_id
+                    else {}
+                ),
+            }
+        ],
     }
 
 
 def format_generic(alert: Alert) -> dict:
     """A plain, stable JSON shape for Zapier, n8n, or your own server."""
     return {
-        "event": "monitor.heartbeat" if alert.kind == "heartbeat" else "monitor.run",
+        "event": (
+            "monitor.heartbeat"
+            if alert.kind == "heartbeat"
+            else "monitor.run"
+        ),
         "kind": alert.kind,
         "site": alert.site,
         "run_id": alert.run_id,
@@ -283,19 +468,36 @@ def format_generic(alert: Alert) -> dict:
         "problems": list(alert.problems),
         "counts": alert.counts,
         "items": {
-            s.key: [{"label": i.label, "text": i.text, "changes": list(i.changes),
-                     "details": i.details} for i in s.items]
+            s.key: [
+                {
+                    "label": i.label,
+                    "text": i.text,
+                    "changes": list(i.changes),
+                    "details": i.details,
+                }
+                for i in s.items
+            ]
             for s in alert.sections
         },
-        "not_listed": {s.key: s.hidden for s in alert.sections if s.hidden},
+        "not_listed": {
+            s.key: s.hidden
+            for s in alert.sections
+            if s.hidden
+        },
     }
 
 
-_FORMATTERS = {"slack": format_slack, "discord": format_discord, "generic": format_generic}
+_FORMATTERS = {
+    "slack": format_slack,
+    "discord": format_discord,
+    "generic": format_generic,
+}
 
 
 def format_alert(alert: Alert, fmt: str) -> dict:
     try:
         return _FORMATTERS[fmt](alert)
     except KeyError:
-        raise ValueError(f"Unknown alert format {fmt!r}. Supported: {list(ALERT_FORMATS)}") from None
+        raise ValueError(
+            f"Unknown alert format {fmt!r}. Supported: {list(ALERT_FORMATS)}"
+        ) from None

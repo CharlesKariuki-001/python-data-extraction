@@ -1,4 +1,3 @@
-
 """
 Config loader: turns a YAML file describing ONE client site into a
 validated ExtractorConfig the engine can run.
@@ -12,14 +11,17 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import List, Literal, Optional
+from typing import Dict, List, Literal, Optional
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from src.exporters import EXPORT_FORMATS, ExportSettings
-from src.extractor import ExtractorConfig, ResilienceSettings
+from src.actions_and_xhr import XHRSettings, validate_actions
+from src.browser import SessionSettings, validate_proxy_specs, validate_storage_state_path
+from src.extractor import ExtractorConfig, HttpFastSettings, ResilienceSettings
 from src.tracking import TrackingSettings
 from src.alerts import ALERT_FORMATS, ALERT_TRIGGERS, AlertSettings
+from src.healer import HealingSettings, validate_selector_spec
 
 # Only resource types that are safe to skip. Blocking "script", "xhr" or
 # "fetch" would break JavaScript-rendered sites, so we refuse those.
@@ -199,6 +201,156 @@ class TrackingModel(BaseModel):
         return v
 
 
+class HealingModel(BaseModel):
+    """
+    The optional `healing:` block. Having this block turns on block-page
+    detection (set detect_blocks: false to opt out) and, when jsonld_fields
+    is given, reading embedded JSON-LD product data if the CSS selectors
+    find nothing usable. Fallback selector lists need no block at all.
+    """
+    model_config = ConfigDict(extra="forbid")
+
+    detect_blocks: bool = True
+    jsonld_fields: Dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("jsonld_fields")
+    @classmethod
+    def no_blank_paths(cls, v: dict) -> dict:
+        blank = [k for k, p in v.items() if not k.strip() or not p.strip()]
+        if blank:
+            raise ValueError(f"healing.jsonld_fields has blank name or path for {blank}")
+        return v
+
+    def to_settings(self) -> HealingSettings:
+        return HealingSettings(
+            detect_blocks=self.detect_blocks,
+            jsonld_fields=dict(self.jsonld_fields),
+        )
+
+
+class XHRCaptureModel(BaseModel):
+    """
+    The optional `xhr_capture:` block: read the JSON the page itself loads
+    in the background (its own API calls) instead of the rendered HTML.
+    `url_pattern` is a substring or regex for the API URL, `items_path` is a
+    dot path to the list of items ("" = the payload is the list), and
+    `field_map` maps each output field to a dot path inside one item.
+    """
+    model_config = ConfigDict(extra="forbid")
+
+    url_pattern: str = Field(min_length=1)
+    items_path: str = ""
+    field_map: Dict[str, str] = Field(min_length=1)
+
+    @field_validator("url_pattern")
+    @classmethod
+    def pattern_not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("xhr_capture.url_pattern cannot be blank")
+        return v
+
+    @field_validator("items_path")
+    @classmethod
+    def clean_items_path(cls, v: str) -> str:
+        v = v.strip()
+        if v.startswith(".") or v.endswith(".") or ".." in v:
+            raise ValueError(f"xhr_capture.items_path {v!r} is not a valid dot path")
+        return v
+
+    @field_validator("field_map")
+    @classmethod
+    def no_blank_names_or_paths(cls, v: dict) -> dict:
+        blank = [k for k, p in v.items() if not k.strip() or not p.strip()]
+        if blank:
+            raise ValueError(f"xhr_capture.field_map has a blank name or path for {blank}")
+        return v
+
+    def to_settings(self) -> XHRSettings:
+        return XHRSettings(
+            url_pattern=self.url_pattern,
+            field_map=dict(self.field_map),
+            items_path=self.items_path,
+        )
+
+
+class SessionModel(BaseModel):
+    """
+    The optional `session:` block: reuse a login the CLIENT authorized.
+    The saved browser state is a credential, so it must live in the local
+    `sessions/` folder (which is kept out of Git). Create it once with
+    `save-session`. If `logged_in_selector` is given and that element is
+    missing after a page loads, the session has expired: the run stops
+    and holds back removals until the operator refreshes it.
+    """
+    model_config = ConfigDict(extra="forbid")
+
+    storage_state_path: str
+    logged_in_selector: Optional[str] = None
+    login_url: Optional[str] = None
+
+    @field_validator("storage_state_path")
+    @classmethod
+    def safe_state_path(cls, v: str) -> str:
+        return validate_storage_state_path(v)
+
+    @field_validator("logged_in_selector")
+    @classmethod
+    def selector_not_blank(cls, v):
+        if v is not None and not v.strip():
+            raise ValueError("session.logged_in_selector cannot be blank")
+        return v
+
+    @field_validator("login_url")
+    @classmethod
+    def login_url_must_be_http(cls, v):
+        if v is not None and not (v.startswith("http://") or v.startswith("https://")):
+            raise ValueError(f"session.login_url must start with http:// or https:// (got: {v!r})")
+        return v
+
+    def to_settings(self) -> SessionSettings:
+        return SessionSettings(
+            storage_state_path=self.storage_state_path,
+            logged_in_selector=self.logged_in_selector,
+            login_url=self.login_url,
+        )
+
+
+class HttpFastModel(BaseModel):
+    """
+    The optional `http_fast:` block (only with `mode: http_fast`). With a
+    `page_url_template` containing {page}, pages are fetched in small
+    concurrent batches; without one, the next_selector link is followed
+    one page at a time.
+    """
+    model_config = ConfigDict(extra="forbid")
+
+    max_concurrency: int = Field(default=5, ge=1, le=50)
+    min_interval_seconds: float = Field(default=0.25, ge=0.0, le=60.0)
+    page_url_template: Optional[str] = None
+    first_page: int = Field(default=1, ge=0, le=1_000_000)
+    parser: Literal["auto", "bs4", "selectolax"] = "auto"
+
+    @field_validator("page_url_template")
+    @classmethod
+    def template_has_page_marker(cls, v):
+        if v is None:
+            return v
+        if "{page}" not in v:
+            raise ValueError("http_fast.page_url_template must contain {page}")
+        if not (v.startswith("http://") or v.startswith("https://")):
+            raise ValueError("http_fast.page_url_template must start with http:// or https://")
+        return v
+
+    def to_settings(self) -> HttpFastSettings:
+        return HttpFastSettings(
+            max_concurrency=self.max_concurrency,
+            min_interval_seconds=self.min_interval_seconds,
+            page_url_template=self.page_url_template,
+            first_page=self.first_page,
+            parser=self.parser,
+        )
+
+
 class SiteConfigModel(BaseModel):
     """Schema and validation rules for a site's YAML config."""
     # forbid = an unknown or misspelled key is an error, never silently ignored
@@ -218,6 +370,14 @@ class SiteConfigModel(BaseModel):
     tracking: Optional[TrackingModel] = None
     export: Optional[ExportModel] = None
     alerts: Optional[AlertsModel] = None
+    healing: Optional[HealingModel] = None
+    # Module 2 (all optional; leaving them out changes nothing)
+    mode: Literal["browser", "http_fast"] = "browser"
+    pre_extract_actions: List[dict] = []
+    xhr_capture: Optional[XHRCaptureModel] = None
+    session: Optional[SessionModel] = None
+    proxies: List[str] = []
+    http_fast: Optional[HttpFastModel] = None
 
     @field_validator("base_url")
     @classmethod
@@ -231,7 +391,59 @@ class SiteConfigModel(BaseModel):
     def must_have_at_least_one_field(cls, v: dict) -> dict:
         if not v:
             raise ValueError("field_selectors cannot be empty - need at least one field to extract")
+        # A value is one selector string (unchanged) or an ordered fallback list.
+        for name, spec in v.items():
+            validate_selector_spec(name, spec)
         return v
+
+    @field_validator("pre_extract_actions")
+    @classmethod
+    def valid_pre_extract_actions(cls, v: list) -> list:
+        return validate_actions(v)
+
+    @field_validator("proxies")
+    @classmethod
+    def valid_proxies(cls, v: list) -> list:
+        return validate_proxy_specs(v)
+
+    @model_validator(mode="after")
+    def deep_extraction_settings_must_fit(self):
+        if self.xhr_capture is not None:
+            fields = self.xhr_capture.field_map
+            unknown = [n for n in fields if n not in self.field_selectors]
+            if unknown:
+                raise ValueError(
+                    f"xhr_capture.field_map refers to unknown field(s) {unknown}. "
+                    f"Fields defined in field_selectors: {sorted(self.field_selectors)}"
+                )
+            required = (
+                self.required_fields if self.required_fields is not None
+                else list(self.field_selectors)
+            )
+            missing = [n for n in required if n not in fields]
+            if missing:
+                raise ValueError(
+                    f"xhr_capture.field_map must cover every required field, but {missing} "
+                    "are missing, so those records would be dropped. Add them, or list only "
+                    "the fields you need in required_fields."
+                )
+
+        if self.mode == "http_fast":
+            if self.pre_extract_actions:
+                raise ValueError(
+                    "pre_extract_actions needs a browser; remove it or use mode: browser."
+                )
+            if self.wait_selector:
+                raise ValueError("wait_selector needs a browser; remove it or use mode: browser.")
+        elif self.http_fast is not None:
+            raise ValueError("The http_fast: block only applies when mode: http_fast.")
+
+        if self.http_fast is not None and self.http_fast.page_url_template is not None:
+            if self.next_selector:
+                raise ValueError(
+                    "Use either http_fast.page_url_template or next_selector for pagination, not both."
+                )
+        return self
 
     @model_validator(mode="after")
     def alerts_need_tracking(self):
@@ -259,6 +471,30 @@ class SiteConfigModel(BaseModel):
                     f"tracking.key_fields {missing} must also be in required_fields: "
                     "an item without its key cannot be recognised next run."
                 )
+        return self
+
+    @model_validator(mode="after")
+    def healing_must_match_the_extracted_fields(self):
+        h = self.healing
+        if h is None or not h.jsonld_fields:
+            return self
+        unknown = [n for n in h.jsonld_fields if n not in self.field_selectors]
+        if unknown:
+            raise ValueError(
+                f"healing.jsonld_fields refers to unknown field(s) {unknown}. "
+                f"Fields defined in field_selectors: {sorted(self.field_selectors)}"
+            )
+        required = (
+            self.required_fields if self.required_fields is not None
+            else list(self.field_selectors)
+        )
+        missing = [n for n in required if n not in h.jsonld_fields]
+        if missing:
+            raise ValueError(
+                f"healing.jsonld_fields must cover every required field, but {missing} "
+                "are missing, so every JSON-LD record would be dropped. Add them, or "
+                "list only the fields you need in required_fields."
+            )
         return self
 
     @model_validator(mode="after")
@@ -321,7 +557,20 @@ class SiteConfigModel(BaseModel):
             required_fields=(
                 tuple(self.required_fields) if self.required_fields is not None else None
             ),
+            healing=self.to_healing_settings(),
+            mode=self.mode,
+            pre_extract_actions=tuple(self.pre_extract_actions),
+            xhr_capture=self.xhr_capture.to_settings() if self.xhr_capture else None,
+            session=self.session.to_settings() if self.session else None,
+            proxies=tuple(self.proxies),
+            http_fast=self.http_fast.to_settings() if self.http_fast else HttpFastSettings(),
         )
+
+    def to_healing_settings(self) -> HealingSettings:
+        """All-off defaults when the config has no healing block."""
+        if self.healing is None:
+            return HealingSettings()
+        return self.healing.to_settings()
 
     def to_tracking_settings(self) -> Optional[TrackingSettings]:
         """None when the config has no tracking block (plain scrape)."""

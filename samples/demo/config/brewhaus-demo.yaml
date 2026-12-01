@@ -1,0 +1,24 @@
+name: brewhaus-demo
+base_url: "http://127.0.0.1:44081/products"
+item_selector: ".product"
+field_selectors:
+  name: ".title"
+  price: ".price"
+  availability: ".stock"
+next_selector: "a.next"
+required_fields: [name, price]
+resilience: {page_delay_seconds: 0, retry_base_delay: 0.05, navigation_timeout_ms: 8000, max_attempts: 2}
+tracking:
+  key_fields: [name]
+  watch_fields: [price, availability]
+  price_fields: [price]
+  database: "samples/demo/robot/brewhaus-demo.db"
+export:
+  directory: "samples/demo/deliverables/day-11"
+  formats: [csv, json, xlsx]
+alerts:
+  format: slack
+  url_env: DEMO_CLIENT_WEBHOOK
+  notify_on: [changes, problems, baseline]
+  max_attempts: 1
+  heartbeat_days: 7

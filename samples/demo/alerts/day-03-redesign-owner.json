@@ -1,0 +1,27 @@
+{
+  "text": "⚠️ Monitoring: 1 of 1 site(s) need attention: These sites did not finish cleanly in the last fleet run.",
+  "blocks": [
+    {
+      "type": "header",
+      "text": {
+        "type": "plain_text",
+        "text": "⚠️ Monitoring: 1 of 1 site(s) need attention",
+        "emoji": true
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "These sites did not finish cleanly in the last fleet run."
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "*Needs attention*\n• brewhaus-demo: SUSPICIOUS: 12 removal(s) held back · most items vanished at once; removals held back"
+      }
+    }
+  ]
+}

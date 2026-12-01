@@ -1,0 +1,165 @@
+{
+  "site": "brewhaus-demo",
+  "run_id": 1,
+  "baseline": true,
+  "scrape_complete": true,
+  "suspicious": false,
+  "suspicious_reason": null,
+  "counts": {
+    "new": 12,
+    "changed": 0,
+    "removed": 0,
+    "returned": 0,
+    "held_back_removals": 0
+  },
+  "new": [
+    {
+      "label": "Pour-Over Kettle 1L",
+      "item_key": "[\"pour-over kettle 1l\"]",
+      "kind": "new",
+      "changes": [],
+      "record": {
+        "name": "Pour-Over Kettle 1L",
+        "price": "$89.00",
+        "price_value": 89.0,
+        "availability": "In stock"
+      }
+    },
+    {
+      "label": "Burr Grinder Pro",
+      "item_key": "[\"burr grinder pro\"]",
+      "kind": "new",
+      "changes": [],
+      "record": {
+        "name": "Burr Grinder Pro",
+        "price": "$129.00",
+        "price_value": 129.0,
+        "availability": "In stock"
+      }
+    },
+    {
+      "label": "Ceramic Dripper",
+      "item_key": "[\"ceramic dripper\"]",
+      "kind": "new",
+      "changes": [],
+      "record": {
+        "name": "Ceramic Dripper",
+        "price": "$24.50",
+        "price_value": 24.5,
+        "availability": "In stock"
+      }
+    },
+    {
+      "label": "Paper Filters (100)",
+      "item_key": "[\"paper filters (100)\"]",
+      "kind": "new",
+      "changes": [],
+      "record": {
+        "name": "Paper Filters (100)",
+        "price": "$8.90",
+        "price_value": 8.9,
+        "availability": "In stock"
+      }
+    },
+    {
+      "label": "Digital Scale",
+      "item_key": "[\"digital scale\"]",
+      "kind": "new",
+      "changes": [],
+      "record": {
+        "name": "Digital Scale",
+        "price": "$39.00",
+        "price_value": 39.0,
+        "availability": "In stock"
+      }
+    },
+    {
+      "label": "French Press 600ml",
+      "item_key": "[\"french press 600ml\"]",
+      "kind": "new",
+      "changes": [],
+      "record": {
+        "name": "French Press 600ml",
+        "price": "$27.00",
+        "price_value": 27.0,
+        "availability": "In stock"
+      }
+    },
+    {
+      "label": "Cold Brew Jar",
+      "item_key": "[\"cold brew jar\"]",
+      "kind": "new",
+      "changes": [],
+      "record": {
+        "name": "Cold Brew Jar",
+        "price": "$18.00",
+        "price_value": 18.0,
+        "availability": "In stock"
+      }
+    },
+    {
+      "label": "Milk Frother",
+      "item_key": "[\"milk frother\"]",
+      "kind": "new",
+      "changes": [],
+      "record": {
+        "name": "Milk Frother",
+        "price": "$15.50",
+        "price_value": 15.5,
+        "availability": "In stock"
+      }
+    },
+    {
+      "label": "Travel Mug",
+      "item_key": "[\"travel mug\"]",
+      "kind": "new",
+      "changes": [],
+      "record": {
+        "name": "Travel Mug",
+        "price": "$22.00",
+        "price_value": 22.0,
+        "availability": "In stock"
+      }
+    },
+    {
+      "label": "Espresso Cups (set of 4)",
+      "item_key": "[\"espresso cups (set of 4)\"]",
+      "kind": "new",
+      "changes": [],
+      "record": {
+        "name": "Espresso Cups (set of 4)",
+        "price": "$19.90",
+        "price_value": 19.9,
+        "availability": "In stock"
+      }
+    },
+    {
+      "label": "Cleaning Tablets",
+      "item_key": "[\"cleaning tablets\"]",
+      "kind": "new",
+      "changes": [],
+      "record": {
+        "name": "Cleaning Tablets",
+        "price": "$9.50",
+        "price_value": 9.5,
+        "availability": "In stock"
+      }
+    },
+    {
+      "label": "Gift Card",
+      "item_key": "[\"gift card\"]",
+      "kind": "new",
+      "changes": [],
+      "record": {
+        "name": "Gift Card",
+        "price": "$50.00",
+        "price_value": 50.0,
+        "availability": "In stock"
+      }
+    }
+  ],
+  "changed": [],
+  "removed": [],
+  "returned": [],
+  "held_back_removals": []
+}

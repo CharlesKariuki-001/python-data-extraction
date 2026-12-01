@@ -1,0 +1,4 @@
+Fleet status (log: samples/demo/robot/runs.jsonl; a site is stale after 36 h)
+  HEALTHY    brewhaus-demo  last run 1 h ago: no changes
+
+Result: every site is healthy.

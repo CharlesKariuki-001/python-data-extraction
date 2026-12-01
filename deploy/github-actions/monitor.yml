@@ -1,0 +1,121 @@
+# The scheduled run. Copy this file to .github/workflows/monitor.yml in your PRIVATE ops repo.
+# See deploy/README.md for the one-time setup (secrets, variables, first run).
+name: monitor
+
+on:
+  schedule:
+    # 04:23 UTC = 07:23 in Nairobi. An odd minute on purpose: GitHub is busiest at the top of the hour,
+    # and the docs say scheduled runs can be delayed or even dropped under load.
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Run only this client (its config file name without .yaml). Empty = every client."
+        required: false
+        default: ""
+
+# One run at a time: two runs saving the same notebooks would overwrite each other.
+concurrency:
+  group: monitor-state
+  cancel-in-progress: false
+
+permissions:
+  contents: write          # to save the "state" branch. Nothing else is granted.
+
+env:
+  TOOL_REPO: CharlesKariuki-001/python-data-extraction
+  PYTHONPATH: ${{ github.workspace }}/tool
+
+jobs:
+  monitor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out the ops repo (client configs)
+        uses: actions/checkout@v4
+
+      - name: Check out the tool (pin TOOL_REF to a commit or tag you have tested)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.TOOL_REPO }}
+          ref: ${{ vars.TOOL_REF || 'main' }}
+          path: tool
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tool/requirements.txt
+
+      - name: Install the tool and a browser
+        run: |
+          python -m pip install -r tool/requirements.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Restore the robot's memory
+        id: restore
+        run: bash tool/deploy/github-actions/scripts/state_pull.sh state
+
+      - name: Load the client webhook secrets
+        env:
+          CLIENT_ENV: ${{ secrets.CLIENT_ENV }}
+        run: python -m src ci-env --from-env CLIENT_ENV --configs clients/
+
+      - name: Check the configs
+        run: python -m src validate clients/ --state-dir state
+
+      - name: Run every client
+        id: fleet
+        timeout-minutes: 45
+        env:
+          OPS_WEBHOOK: ${{ secrets.OPS_WEBHOOK }}
+          HEALTHCHECK_URL: ${{ secrets.HEALTHCHECK_URL }}
+          ONLY: ${{ inputs.only }}
+        run: |
+          set +e
+          args=(clients/ --state-dir state --output-dir out --log state/runs.jsonl --delay 2
+                --ops-webhook-env OPS_WEBHOOK --ping-env HEALTHCHECK_URL)
+          if [ -n "${ONLY:-}" ]; then args+=(--only "$ONLY"); fi
+          python -m src run-all "${args[@]}"
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Check the state before saving it
+        id: check
+        if: ${{ !cancelled() && steps.restore.outcome == 'success' }}
+        run: python -m src state-check state
+
+      - name: Save the robot's memory
+        if: ${{ !cancelled() && steps.restore.outcome == 'success' && steps.check.outcome == 'success' }}
+        run: bash tool/deploy/github-actions/scripts/state_push.sh state
+
+      - name: Keep a 14-day backup of the state
+        if: ${{ !cancelled() && steps.restore.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: state-backup
+          path: |
+            state
+            !state/.git
+          retention-days: 14
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+      - name: Keep this run's files (exports and results) for 7 days
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: outputs
+          path: out
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Turn the job red if any client needs attention
+        if: ${{ !cancelled() && steps.fleet.outputs.code != '0' }}
+        env:
+          CODE: ${{ steps.fleet.outputs.code }}
+        run: |
+          echo "run-all finished with exit code '${CODE}' (8 = some clients need attention; 1 = a setup problem)."
+          exit 1

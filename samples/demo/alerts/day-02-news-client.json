@@ -1,0 +1,41 @@
+{
+  "text": "brewhaus-demo: changes detected: 3 changed · 1 new · 1 removed",
+  "blocks": [
+    {
+      "type": "header",
+      "text": {
+        "type": "plain_text",
+        "text": "brewhaus-demo: changes detected",
+        "emoji": true
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "3 changed · 1 new · 1 removed"
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "*Changed (3)*\n• Pour-Over Kettle 1L: price $89.00 → $71.20 (-20.0%)\n• Burr Grinder Pro: price $129.00 → $119.00 (-7.8%)\n• Digital Scale: availability In stock → Out of stock"
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "*New (1)*\n• Hand Grinder Mini (price: $45.00, availability: In stock)"
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "*Removed (1)*\n• Gift Card (price: $50.00, availability: In stock)"
+      }
+    }
+  ]
+}

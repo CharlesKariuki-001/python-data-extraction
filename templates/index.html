@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SentinelPulse — Automated Web Intelligence & Price-Drop Monitoring</title>
+  <meta name="description" content="Zero-maintenance web data extraction and competitor price-drop monitoring. Playwright rendering, SQLite change detection, styled Excel reports and Slack alerts." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            obsidian: '#090D16',
+            panel: '#111827',
+            ink: '#F8FAFC',
+            mute: '#94A3B8',
+            pulse: '#06B6D4',
+            gain: '#10B981',
+          },
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    :root { --ease-out: cubic-bezier(0.23, 1, 0.32, 1); }
+    html { background: #090D16; }
+    body { -webkit-font-smoothing: antialiased; }
+
+    /* Glass cards */
+    .glass { background: rgba(17, 24, 39, 0.72); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+    .card-glow { transition: border-color 200ms var(--ease-out), box-shadow 200ms var(--ease-out); }
+    .card-glow:hover { border-color: rgba(6, 182, 212, 0.45); box-shadow: 0 0 0 1px rgba(6, 182, 212, 0.12), 0 8px 32px -12px rgba(6, 182, 212, 0.35); }
+
+    /* Live status pulse */
+    .live-dot { position: relative; }
+    .live-dot::after { content: ''; position: absolute; inset: 0; border-radius: 9999px; background: currentColor; animation: livePulse 1.8s ease-out infinite; }
+    @keyframes livePulse { 0% { transform: scale(1); opacity: 0.6; } 100% { transform: scale(2.6); opacity: 0; } }
+
+    /* Pipeline telemetry */
+    .flow-track { background-image: linear-gradient(to bottom, rgba(51, 65, 85, 0.9) 50%, transparent 50%); background-size: 1px 8px; }
+    .packet { animation: packet 4s linear infinite; }
+    .packet.delay { animation-delay: -2s; }
+    @keyframes packet { 0% { top: 0%; opacity: 0; } 6% { opacity: 1; } 94% { opacity: 1; } 100% { top: 100%; opacity: 0; } }
+    .node { animation: nodeActive 4s linear infinite; }
+    @keyframes nodeActive {
+      0%, 22% { border-color: rgba(6, 182, 212, 0.55); box-shadow: 0 0 24px -8px rgba(6, 182, 212, 0.55); }
+      30%, 100% { border-color: rgba(30, 41, 59, 0.9); box-shadow: none; }
+    }
+    .node-1 { animation-delay: 0s; } .node-2 { animation-delay: 1s; } .node-3 { animation-delay: 2s; } .node-4 { animation-delay: 3s; }
+    .float-card { animation: floatCard 5s ease-in-out infinite; }
+    @keyframes floatCard { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+
+    /* Buttons */
+    .btn { transition: background-color 160ms var(--ease-out), border-color 160ms var(--ease-out), color 160ms var(--ease-out), transform 120ms var(--ease-out); }
+    .btn:active { transform: scale(0.97); }
+    .btn-run[aria-busy='true'] .run-label { opacity: 0.85; }
+    .spinner { animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Progress */
+    #progress-bar { transition: width 280ms var(--ease-out); }
+    .step[data-state='active'] .step-dot { background: #06B6D4; border-color: #06B6D4; }
+    .step[data-state='active'] .step-label { color: #F8FAFC; }
+    .step[data-state='done'] .step-dot { background: #10B981; border-color: #10B981; }
+    .step[data-state='done'] .step-label { color: #94A3B8; }
+    .step[data-state='active'] .step-dot { animation: stepPulse 1.2s ease-in-out infinite; }
+    @keyframes stepPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(6, 182, 212, 0.5); } 50% { box-shadow: 0 0 0 5px rgba(6, 182, 212, 0); } }
+
+    /* Staggered reveal */
+    .reveal { opacity: 0; transform: translateY(8px); animation: reveal 260ms var(--ease-out) forwards; }
+    @keyframes reveal { to { opacity: 1; transform: translateY(0); } }
+
+    /* Banner + modal */
+    .banner-enter { animation: bannerIn 200ms var(--ease-out); }
+    @keyframes bannerIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+    .modal-panel { animation: modalIn 220ms var(--ease-out); }
+    @keyframes modalIn { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
+
+    /* Table scroll */
+    .table-scroll::-webkit-scrollbar { height: 8px; width: 8px; }
+    .table-scroll::-webkit-scrollbar-thumb { background: #1E293B; border-radius: 8px; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+      .reveal { opacity: 1; transform: none; }
+      html { scroll-behavior: auto; }
+    }
+  </style>
+</head>
+<body class="bg-obsidian font-sans text-ink">
+
+  <!-- ============ TOP NAVIGATION ============ -->
+  <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-obsidian/80 backdrop-blur-md">
+    <nav class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
+      <div class="flex min-w-0 items-center gap-3">
+        <div id="brand-logo-slot" class="h-10 w-24 sm:w-36 rounded-lg border border-dashed border-slate-700 flex items-center justify-center text-xs text-slate-500 shrink-0">LOGO</div>
+        <span class="whitespace-nowrap text-base font-semibold tracking-tight sm:text-lg">SentinelPulse</span>
+        <span class="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-gain/30 bg-gain/10 p-1.5 text-xs font-medium text-gain md:px-2.5 md:py-1" aria-label="Engine Online" title="Engine Online">
+          <span class="live-dot h-1.5 w-1.5 rounded-full bg-gain text-gain"></span>
+          <span class="hidden md:inline">Engine Online</span>
+        </span>
+      </div>
+      <div class="flex items-center gap-6">
+        <ul class="hidden items-center gap-6 text-sm text-mute lg:flex">
+          <li><a href="#sandbox" class="whitespace-nowrap hover:text-ink">Live Sandbox</a></li>
+          <li><a href="#architecture" class="whitespace-nowrap hover:text-ink">Architecture</a></li>
+          <li><a href="#contact-cta" class="whitespace-nowrap hover:text-ink">Retainer Plans</a></li>
+        </ul>
+        <a href="#contact-cta" id="nav-contact-cta" aria-label="Book Custom Pipeline" class="btn inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-pulse p-2 text-sm font-semibold text-obsidian hover:bg-cyan-400 sm:px-3.5">
+          <svg class="h-4 w-4 sm:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/></svg>
+          <span class="hidden sm:inline">Book Custom Pipeline</span>
+        </a>
+      </div>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ============ HERO ============ -->
+    <section id="architecture" class="mx-auto grid max-w-7xl items-center gap-12 px-4 pb-20 pt-14 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:gap-16 lg:px-8 lg:pt-20">
+      <div>
+        <h1 class="break-words text-[1.875rem] font-semibold leading-[1.1] tracking-tight sm:text-5xl lg:text-[3.4rem]">
+          Automated Web Intelligence &amp; Competitor <span class="text-pulse">Price-Drop</span> Monitoring
+        </h1>
+        <p class="mt-6 max-w-xl text-base leading-relaxed text-mute sm:text-lg">
+          Point SentinelPulse at any catalog. A self-healing Playwright extractor renders the page, a SQLite delta engine flags every price change since the last run, and you get a styled 4-tab Excel report plus a Slack alert. Zero selectors to babysit.
+        </p>
+        <div class="mt-8 flex flex-wrap gap-3">
+          <a href="#sandbox" id="hero-test-cta" class="btn inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-pulse px-5 py-3 text-sm font-semibold text-obsidian hover:bg-cyan-400">
+            Test Live Extractor
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </a>
+          <button type="button" id="sample-excel-btn" class="btn inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-slate-700 bg-panel px-5 py-3 text-sm font-semibold text-ink hover:border-slate-500">
+            <svg class="h-4 w-4 text-gain" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>
+            View Sample Excel Output
+          </button>
+        </div>
+        <dl class="mt-10 grid max-w-lg grid-cols-3 gap-6 border-t border-slate-800/80 pt-6">
+          <div><dt class="text-xs text-mute">Avg. run</dt><dd class="mt-1 font-mono text-lg text-ink">6.8s</dd></div>
+          <div><dt class="text-xs text-mute">Field accuracy</dt><dd class="mt-1 font-mono text-lg text-ink">99.4%</dd></div>
+          <div><dt class="text-xs text-mute">Selector repairs</dt><dd class="mt-1 font-mono text-lg text-ink">Auto</dd></div>
+        </dl>
+      </div>
+
+      <!-- Live Pipeline Telemetry Visual -->
+      <div class="relative">
+        <div class="glass rounded-2xl border border-slate-800/80 p-5 sm:p-6">
+          <div class="mb-5 flex items-center justify-between">
+            <p class="text-sm font-medium text-ink">Live pipeline telemetry</p>
+            <span class="font-mono text-xs text-mute">run_8f2c41 · 00:06.84</span>
+          </div>
+          <div class="relative">
+            <!-- flow track -->
+            <div class="absolute bottom-7 left-[1.4rem] top-7 w-px">
+              <div class="flow-track absolute inset-0"></div>
+              <span class="packet absolute -left-[3px] h-[7px] w-[7px] rounded-full bg-pulse shadow-[0_0_10px_2px_rgba(6,182,212,0.7)]"></span>
+              <span class="packet delay absolute -left-[3px] h-[7px] w-[7px] rounded-full bg-gain shadow-[0_0_10px_2px_rgba(16,185,129,0.7)]"></span>
+            </div>
+            <ol class="relative space-y-3">
+              <li class="node node-1 flex items-center gap-4 rounded-xl border border-slate-800 bg-obsidian/70 p-3">
+                <span class="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-slate-700 bg-panel text-pulse">
+                  <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+                </span>
+                <div class="min-w-0 flex-1">
+                  <p class="text-sm font-medium">Target URL</p>
+                  <p class="truncate font-mono text-xs text-mute">books.toscrape.com/catalogue</p>
+                </div>
+                <span class="font-mono text-xs text-gain">200 OK</span>
+              </li>
+              <li class="node node-2 flex items-center gap-4 rounded-xl border border-slate-800 bg-obsidian/70 p-3">
+                <span class="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-slate-700 bg-panel text-pulse">
+                  <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+                </span>
+                <div class="min-w-0 flex-1">
+                  <p class="text-sm font-medium">Self-Healing Extractor</p>
+                  <p class="truncate font-mono text-xs text-mute">Playwright · 40 nodes matched</p>
+                </div>
+                <span class="font-mono text-xs text-mute">1.9s</span>
+              </li>
+              <li class="node node-3 flex items-center gap-4 rounded-xl border border-slate-800 bg-obsidian/70 p-3">
+                <span class="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-slate-700 bg-panel text-pulse">
+                  <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
+                </span>
+                <div class="min-w-0 flex-1">
+                  <p class="text-sm font-medium">SQLite Delta Engine</p>
+                  <p class="truncate font-mono text-xs text-mute">4 changed · 2 new · 32 unchanged</p>
+                </div>
+                <span class="font-mono text-xs text-mute">0.2s</span>
+              </li>
+              <li class="node node-4 flex items-center gap-4 rounded-xl border border-slate-800 bg-obsidian/70 p-3">
+                <span class="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-slate-700 bg-panel text-gain">
+                  <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v5h5"/><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M9 13l3 3 3-3"/></svg>
+                </span>
+                <div class="min-w-0 flex-1">
+                  <p class="text-sm font-medium">4-Tab Excel &amp; Slack Alert</p>
+                  <p class="truncate font-mono text-xs text-mute">report.xlsx · #pricing-alerts</p>
+                </div>
+                <span class="font-mono text-xs text-gain">Sent</span>
+              </li>
+            </ol>
+          </div>
+        </div>
+
+        <!-- Floating price-drop card -->
+        <div class="float-card relative mt-4 w-full rounded-xl border border-gain/30 bg-panel p-4 shadow-2xl shadow-black/50 sm:-mt-3 sm:ml-6 sm:w-72">
+          <div class="flex items-center justify-between">
+            <span class="inline-flex items-center gap-1.5 rounded-md bg-gain/15 px-2 py-0.5 font-mono text-xs font-medium text-gain">
+              <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
+              -20.0% Detected
+            </span>
+            <span class="text-xs text-mute">2m ago</span>
+          </div>
+          <p class="mt-3 truncate text-sm font-medium">A Light in the Attic</p>
+          <div class="mt-1 flex items-baseline gap-2 font-mono">
+            <span class="text-xl font-medium text-ink">£41.42</span>
+            <span class="text-sm text-mute line-through">£51.77</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ SANDBOX ============ -->
+    <section id="sandbox" class="scroll-mt-20 border-t border-slate-800/80 bg-[#0B111C]">
+      <div class="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h2 class="text-2xl font-semibold tracking-tight sm:text-3xl">Live Extraction Sandbox</h2>
+            <p class="mt-2 max-w-2xl text-mute">Run the real engine against a public demo catalog, or bring your own URL and selectors.</p>
+          </div>
+          <span class="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-gain/30 bg-gain/10 px-3 py-1.5 text-xs font-medium text-gain">
+            <span class="live-dot h-1.5 w-1.5 rounded-full bg-gain text-gain"></span>
+            System Operational
+          </span>
+        </div>
+
+        <!-- Alert banner -->
+        <div id="alert-banner" role="alert" class="mt-6 hidden"></div>
+
+        <div class="mt-8 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+          <!-- Form -->
+          <form id="extract-form" novalidate class="glass rounded-2xl border border-slate-800/80 p-5 sm:p-6">
+            <p class="text-sm font-medium text-ink">Quick-test presets</p>
+            <div class="mt-3 flex flex-wrap gap-2" id="preset-pills">
+              <button type="button" data-preset="ecommerce" class="preset-pill btn rounded-lg border border-slate-700 bg-obsidian px-3 py-2 text-left text-sm text-mute hover:border-pulse/50 hover:text-ink">
+                <span class="block font-medium text-ink">E-Commerce Price Monitor</span>
+                <span class="block font-mono text-xs">books.toscrape.com</span>
+              </button>
+              <button type="button" data-preset="dynamic_js" class="preset-pill btn rounded-lg border border-slate-700 bg-obsidian px-3 py-2 text-left text-sm text-mute hover:border-pulse/50 hover:text-ink">
+                <span class="block font-medium text-ink">Dynamic JS Catalog</span>
+                <span class="block font-mono text-xs">quotes.toscrape.com/js/</span>
+              </button>
+            </div>
+
+            <div class="mt-6 grid gap-4 sm:grid-cols-2">
+              <label class="block sm:col-span-2">
+                <span class="text-sm text-mute">Target URL</span>
+                <input id="f-url" name="url" type="url" required placeholder="https://books.toscrape.com/" class="mt-1.5 w-full rounded-lg border border-slate-700 bg-obsidian px-3 py-2.5 font-mono text-sm text-ink placeholder:text-slate-600 focus:border-pulse focus:outline-none focus:ring-2 focus:ring-pulse/20" />
+              </label>
+              <label class="block">
+                <span class="text-sm text-mute">Item CSS Selector</span>
+                <input id="f-item" name="item_selector" type="text" required placeholder="article.product_pod" class="mt-1.5 w-full rounded-lg border border-slate-700 bg-obsidian px-3 py-2.5 font-mono text-sm text-ink placeholder:text-slate-600 focus:border-pulse focus:outline-none focus:ring-2 focus:ring-pulse/20" />
+              </label>
+              <label class="block">
+                <span class="text-sm text-mute">Title Selector</span>
+                <input id="f-title" name="title_selector" type="text" required placeholder="h3 a" class="mt-1.5 w-full rounded-lg border border-slate-700 bg-obsidian px-3 py-2.5 font-mono text-sm text-ink placeholder:text-slate-600 focus:border-pulse focus:outline-none focus:ring-2 focus:ring-pulse/20" />
+              </label>
+              <label class="block sm:col-span-2">
+                <span class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-sm text-mute">Price Selector</span>
+                  <span class="whitespace-nowrap rounded-md border border-pulse/30 bg-pulse/10 px-2 py-0.5 text-xs font-medium text-pulse">Public Demo Capped at 2 Pages</span>
+                </span>
+                <input id="f-price" name="price_selector" type="text" required placeholder="p.price_color" class="mt-1.5 w-full rounded-lg border border-slate-700 bg-obsidian px-3 py-2.5 font-mono text-sm text-ink placeholder:text-slate-600 focus:border-pulse focus:outline-none focus:ring-2 focus:ring-pulse/20" />
+              </label>
+            </div>
+
+            <button id="run-btn" type="submit" class="btn btn-run mt-6 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-pulse px-5 py-3 text-sm font-semibold text-obsidian hover:bg-cyan-400 disabled:cursor-not-allowed disabled:bg-pulse/60 sm:w-auto">
+              <svg id="run-icon" class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>
+              <svg id="run-spinner" class="spinner hidden h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 3a9 9 0 1 0 9 9" stroke-linecap="round"/></svg>
+              <span class="run-label whitespace-nowrap">Run Live Extraction</span>
+            </button>
+          </form>
+
+          <!-- Execution progress -->
+          <aside class="glass flex flex-col rounded-2xl border border-slate-800/80 p-5 sm:p-6" aria-live="polite">
+            <div class="flex items-center justify-between">
+              <p class="text-sm font-medium text-ink">Execution</p>
+              <span id="progress-status" class="font-mono text-xs text-mute">Idle</span>
+            </div>
+            <div class="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+              <div id="progress-bar" class="h-full w-0 rounded-full bg-pulse"></div>
+            </div>
+            <ol class="mt-6 space-y-5" id="steps">
+              <li class="step flex items-start gap-3" data-state="idle">
+                <span class="step-dot mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-slate-600"></span>
+                <div><p class="step-label text-sm text-mute">1. Rendering Dynamic Page...</p><p class="mt-0.5 text-xs text-slate-500">Headless Chromium, JS executed, pagination followed</p></div>
+              </li>
+              <li class="step flex items-start gap-3" data-state="idle">
+                <span class="step-dot mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-slate-600"></span>
+                <div><p class="step-label text-sm text-mute">2. Validating &amp; Cleaning Fields...</p><p class="mt-0.5 text-xs text-slate-500">Currency parsing, de-duplication, quarantine rules</p></div>
+              </li>
+              <li class="step flex items-start gap-3" data-state="idle">
+                <span class="step-dot mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-slate-600"></span>
+                <div><p class="step-label text-sm text-mute">3. Building Styled Excel Report...</p><p class="mt-0.5 text-xs text-slate-500">Summary, price changes, clean records, quarantine</p></div>
+              </li>
+            </ol>
+            <p class="mt-auto pt-6 text-xs leading-relaxed text-slate-500">Demo runs are rate-limited per IP. Production pipelines run on your schedule with no page cap.</p>
+          </aside>
+        </div>
+
+        <!-- ============ RESULTS ============ -->
+        <div id="results" class="mt-12 hidden scroll-mt-24">
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h3 class="text-xl font-semibold tracking-tight">Run results</h3>
+              <p class="mt-1 font-mono text-xs text-mute">run_id: <span id="run-id-label">—</span></p>
+            </div>
+            <p id="sample-note" class="hidden rounded-md border border-slate-700 bg-panel px-2.5 py-1 text-xs text-mute">Preview mode: API unreachable, showing a sample run</p>
+          </div>
+
+          <!-- KPIs -->
+          <div class="mt-5 grid grid-cols-2 gap-4 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
+            <div class="kpi card-glow col-span-2 rounded-2xl border border-pulse/30 bg-panel p-5 lg:col-span-1">
+              <p class="text-sm text-mute">Valid Cleaned Records</p>
+              <p class="mt-2 font-mono text-4xl font-medium text-ink sm:text-5xl" id="kpi-valid">0</p>
+              <p class="mt-2 text-xs text-gain" id="kpi-valid-rate">—</p>
+            </div>
+            <div class="kpi card-glow rounded-2xl border border-slate-800/80 bg-panel p-5">
+              <p class="text-sm text-mute">Total Items Found</p>
+              <p class="mt-2 font-mono text-2xl text-ink" id="kpi-total">0</p>
+            </div>
+            <div class="kpi card-glow rounded-2xl border border-slate-800/80 bg-panel p-5">
+              <p class="text-sm text-mute">Quarantined / Skipped</p>
+              <p class="mt-2 font-mono text-2xl text-amber-300" id="kpi-quarantined">0</p>
+            </div>
+            <div class="kpi card-glow col-span-2 rounded-2xl border border-slate-800/80 bg-panel p-5 sm:col-span-1">
+              <p class="text-sm text-mute">Run Duration (s)</p>
+              <p class="mt-2 font-mono text-2xl text-ink" id="kpi-duration">0.00</p>
+            </div>
+          </div>
+
+          <!-- Download bar -->
+          <div class="mt-4 flex flex-col gap-4 rounded-2xl border border-gain/25 bg-gain/[0.06] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+            <div class="min-w-0">
+              <p class="font-medium text-ink">Your deliverables are ready</p>
+              <p class="mt-0.5 text-sm text-mute">Summary · Price Changes · Clean Records · Quarantine</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <a id="dl-xlsx" href="#" download class="btn inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-gain px-4 py-2.5 text-sm font-semibold text-obsidian hover:bg-emerald-400">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M6 10l6 6 6-6M5 20h14"/></svg>
+                Download 4-Tab Styled Excel .xlsx
+              </a>
+              <a id="dl-csv" href="#" download class="btn whitespace-nowrap rounded-lg border border-slate-700 bg-panel px-4 py-2.5 text-sm font-medium text-ink hover:border-slate-500">CSV</a>
+              <a id="dl-json" href="#" download class="btn whitespace-nowrap rounded-lg border border-slate-700 bg-panel px-4 py-2.5 text-sm font-medium text-ink hover:border-slate-500">JSON</a>
+            </div>
+          </div>
+
+          <!-- Data preview table -->
+          <div class="mt-4 overflow-hidden rounded-2xl border border-slate-800/80 bg-panel">
+            <div class="flex items-center justify-between border-b border-slate-800/80 px-5 py-3">
+              <p class="text-sm font-medium">Data preview</p>
+              <p class="text-xs text-mute" id="table-count">—</p>
+            </div>
+            <div class="table-scroll max-h-[440px] overflow-auto">
+              <table class="w-full min-w-[640px] text-left text-sm">
+                <thead class="sticky top-0 bg-panel text-xs text-mute">
+                  <tr class="border-b border-slate-800/80">
+                    <th class="px-5 py-3 font-medium">#</th>
+                    <th class="px-5 py-3 font-medium">Title</th>
+                    <th class="px-5 py-3 font-medium" id="value-col">Price</th>
+                    <th class="px-5 py-3 font-medium">Change</th>
+                    <th class="px-5 py-3 font-medium">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="results-body" class="divide-y divide-slate-800/60"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ COMMERCIAL FOOTER ============ -->
+    <section id="contact-cta" class="scroll-mt-20 border-t border-slate-800/80">
+      <div class="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+        <h2 class="max-w-2xl text-2xl font-semibold tracking-tight sm:text-3xl">Turn this demo into a pipeline that runs itself</h2>
+        <p class="mt-2 max-w-2xl text-mute">Fixed-scope engagements. You own the code, the data and the reports.</p>
+
+        <div class="mt-10 grid gap-4 md:grid-cols-3">
+          <article class="card-glow flex flex-col rounded-2xl border border-slate-800/80 bg-panel p-6">
+            <h3 class="text-lg font-semibold">One-Off Extraction</h3>
+            <p class="mt-2 text-sm leading-relaxed text-mute">A single clean dataset from any public site, delivered as a styled Excel workbook.</p>
+            <p class="mt-6 font-mono text-3xl text-ink">$350<span class="ml-1 font-sans text-sm text-mute">from</span></p>
+            <ul class="mb-8 mt-6 space-y-2 text-sm text-mute">
+              <li>Up to 10k records</li>
+              <li>XLSX, CSV and JSON</li>
+              <li>48-hour turnaround</li>
+            </ul>
+            <a href="mailto:hello@sentinelpulse.io?subject=One-Off%20Extraction" class="btn mt-auto block rounded-lg border border-slate-700 px-4 py-2.5 text-center text-sm font-medium text-ink hover:border-slate-500">Request a quote</a>
+          </article>
+
+          <article class="card-glow relative flex flex-col rounded-2xl border border-pulse/40 bg-panel p-6">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-lg font-semibold">Weekly Price-Drop Retainer</h3>
+              <span class="whitespace-nowrap rounded-md bg-pulse/15 px-2 py-0.5 text-xs font-medium text-pulse">Most chosen</span>
+            </div>
+            <p class="mt-2 text-sm leading-relaxed text-mute">Scheduled competitor monitoring with delta detection and alerts when prices move.</p>
+            <p class="mt-6 font-mono text-3xl text-ink">$490<span class="ml-1 font-sans text-sm text-mute">/ month</span></p>
+            <ul class="mb-8 mt-6 space-y-2 text-sm text-mute">
+              <li>Up to 5 competitor sites</li>
+              <li>Slack or email price-drop alerts</li>
+              <li>Self-healing selector maintenance</li>
+            </ul>
+            <a href="mailto:hello@sentinelpulse.io?subject=Weekly%20Price-Drop%20Retainer" class="btn mt-auto block rounded-lg bg-pulse px-4 py-2.5 text-center text-sm font-semibold text-obsidian hover:bg-cyan-400">Start a retainer</a>
+          </article>
+
+          <article class="card-glow flex flex-col rounded-2xl border border-slate-800/80 bg-panel p-6">
+            <h3 class="text-lg font-semibold">Custom API / Webhook Bridge</h3>
+            <p class="mt-2 text-sm leading-relaxed text-mute">Extraction piped straight into your stack: REST endpoint, webhook, warehouse or sheet.</p>
+            <p class="mt-6 font-mono text-3xl text-ink">Custom</p>
+            <ul class="mb-8 mt-6 space-y-2 text-sm text-mute">
+              <li>Authenticated &amp; JS-heavy targets</li>
+              <li>Webhooks on every change</li>
+              <li>SLA and run monitoring</li>
+            </ul>
+            <a href="mailto:hello@sentinelpulse.io?subject=Custom%20API%20Bridge" class="btn mt-auto block rounded-lg border border-slate-700 px-4 py-2.5 text-center text-sm font-medium text-ink hover:border-slate-500">Scope a bridge</a>
+          </article>
+        </div>
+
+        <!-- Action bar -->
+        <div class="mt-6 flex flex-col gap-4 rounded-2xl border border-slate-800/80 bg-[#0B111C] p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p class="font-medium">Need a pipeline scoped this week?</p>
+            <p class="mt-0.5 text-sm text-mute">Reply within one business day. Free 20-minute feasibility call.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <a href="mailto:hello@sentinelpulse.io" class="btn whitespace-nowrap rounded-lg bg-pulse px-4 py-2.5 text-sm font-semibold text-obsidian hover:bg-cyan-400">Email us</a>
+            <a href="https://www.upwork.com/" target="_blank" rel="noopener" class="btn whitespace-nowrap rounded-lg border border-slate-700 px-4 py-2.5 text-sm font-medium text-ink hover:border-slate-500">Hire on Upwork</a>
+            <a href="https://www.linkedin.com/" target="_blank" rel="noopener" class="btn whitespace-nowrap rounded-lg border border-slate-700 px-4 py-2.5 text-sm font-medium text-ink hover:border-slate-500">LinkedIn</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-slate-800/80">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-xs text-slate-500 sm:px-6 lg:px-8">
+      <p>© 2025 SentinelPulse. Public data only, robots.txt respected.</p>
+      <p class="font-mono">Playwright · SQLite · openpyxl</p>
+    </div>
+  </footer>
+
+  <!-- ============ SAMPLE EXCEL MODAL ============ -->
+  <div id="excel-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby="excel-modal-title">
+    <div class="modal-panel w-full max-w-3xl overflow-hidden rounded-2xl border border-slate-800 bg-panel">
+      <div class="flex items-center justify-between border-b border-slate-800 px-5 py-4">
+        <div>
+          <p id="excel-modal-title" class="font-medium">sentinelpulse_report.xlsx</p>
+          <p class="text-xs text-mute">Sample output · books.toscrape.com</p>
+        </div>
+        <button type="button" id="excel-close" class="btn rounded-md p-1.5 text-mute hover:bg-slate-800 hover:text-ink" aria-label="Close">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="table-scroll max-h-[60vh] overflow-auto">
+        <table class="w-full min-w-[520px] text-left font-mono text-xs" id="excel-table"></table>
+      </div>
+      <div class="flex gap-px overflow-x-auto border-t border-slate-800 bg-obsidian" id="excel-tabs"></div>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    // ---------- Presets ----------
+    var PRESETS = {
+      ecommerce: {
+        url: 'https://books.toscrape.com/',
+        item_selector: 'article.product_pod',
+        title_selector: 'h3 a',
+        price_selector: 'p.price_color'
+      },
+      dynamic_js: {
+        url: 'https://quotes.toscrape.com/js/',
+        item_selector: 'div.quote',
+        title_selector: 'span.text',
+        price_selector: 'small.author'
+      }
+    };
+
+    var $ = function (id) { return document.getElementById(id); };
+    var form = $('extract-form');
+    var fields = { url: $('f-url'), item_selector: $('f-item'), title_selector: $('f-title'), price_selector: $('f-price') };
+    var activePreset = null;
+
+    function selectPreset(key) {
+      var p = PRESETS[key];
+      if (!p) return;
+      activePreset = key;
+      Object.keys(fields).forEach(function (k) { fields[k].value = p[k]; });
+      document.querySelectorAll('.preset-pill').forEach(function (btn) {
+        var on = btn.getAttribute('data-preset') === key;
+        btn.classList.toggle('border-pulse', on);
+        btn.classList.toggle('bg-pulse/10', on);
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      hideBanner();
+    }
+
+    document.querySelectorAll('.preset-pill').forEach(function (btn) {
+      btn.addEventListener('click', function () { selectPreset(btn.getAttribute('data-preset')); });
+    });
+    // Editing a field by hand turns the run into a custom one
+    Object.keys(fields).forEach(function (k) {
+      fields[k].addEventListener('input', function () {
+        if (!activePreset) return;
+        var p = PRESETS[activePreset];
+        if (fields[k].value !== p[k]) {
+          activePreset = null;
+          document.querySelectorAll('.preset-pill').forEach(function (b) {
+            b.classList.remove('border-pulse', 'bg-pulse/10'); b.setAttribute('aria-pressed', 'false');
+          });
+        }
+      });
+    });
+
+    // ---------- Alert banner ----------
+    var banner = $('alert-banner');
+    var BANNER_TONES = {
+      error: 'border-red-500/40 bg-red-500/10 text-red-200',
+      warn: 'border-amber-400/40 bg-amber-400/10 text-amber-100',
+      info: 'border-pulse/40 bg-pulse/10 text-cyan-100'
+    };
+    function showBanner(tone, title, message) {
+      banner.className = 'banner-enter mt-6 flex items-start gap-3 rounded-xl border px-4 py-3 text-sm ' + BANNER_TONES[tone];
+      banner.innerHTML =
+        '<svg class="mt-0.5 h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.01"/></svg>' +
+        '<div class="min-w-0 flex-1"><p class="font-medium"></p><p class="mt-0.5 opacity-80"></p></div>' +
+        '<button type="button" class="shrink-0 rounded p-0.5 opacity-70 hover:opacity-100" aria-label="Dismiss"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+      banner.querySelector('p.font-medium').textContent = title;
+      banner.querySelector('p.opacity-80').textContent = message;
+      banner.querySelector('button').addEventListener('click', hideBanner);
+    }
+    function hideBanner() { banner.className = 'mt-6 hidden'; banner.innerHTML = ''; }
+
+    // ---------- Progress ----------
+    var steps = Array.prototype.slice.call(document.querySelectorAll('#steps .step'));
+    var bar = $('progress-bar');
+    var statusEl = $('progress-status');
+    var timers = [];
+    var startedAt = 0;
+
+    function setStep(index) {
+      steps.forEach(function (s, i) { s.setAttribute('data-state', i < index ? 'done' : i === index ? 'active' : 'idle'); });
+    }
+    function startProgress() {
+      clearTimers();
+      startedAt = performance.now();
+      setStep(0);
+      bar.style.width = '6%';
+      statusEl.textContent = 'Running';
+      statusEl.className = 'font-mono text-xs text-pulse';
+      var plan = [[600, '22%'], [1300, '38%', 1], [2200, '56%'], [2900, '72%', 2], [4000, '84%'], [6000, '90%']];
+      plan.forEach(function (p) {
+        timers.push(setTimeout(function () { bar.style.width = p[1]; if (p[2] !== undefined) setStep(p[2]); }, p[0]));
+      });
+    }
+    function finishProgress(ok) {
+      clearTimers();
+      if (ok) {
+        setStep(3);
+        bar.style.width = '100%';
+        bar.classList.replace('bg-pulse', 'bg-gain');
+        statusEl.textContent = 'Complete';
+        statusEl.className = 'font-mono text-xs text-gain';
+      } else {
+        steps.forEach(function (s) { s.setAttribute('data-state', 'idle'); });
+        bar.style.width = '0%';
+        statusEl.textContent = 'Stopped';
+        statusEl.className = 'font-mono text-xs text-red-300';
+      }
+    }
+    function clearTimers() { timers.forEach(clearTimeout); timers = []; bar.classList.replace('bg-gain', 'bg-pulse'); }
+
+    var runBtn = $('run-btn');
+    function setBusy(busy) {
+      runBtn.disabled = busy;
+      runBtn.setAttribute('aria-busy', busy ? 'true' : 'false');
+      $('run-icon').classList.toggle('hidden', busy);
+      $('run-spinner').classList.toggle('hidden', !busy);
+      runBtn.querySelector('.run-label').textContent = busy ? 'Extracting…' : 'Run Live Extraction';
+    }
+
+    // ---------- Submit ----------
+    function validate(payload) {
+      try {
+        var u = new URL(payload.url);
+        if (!/^https?:$/.test(u.protocol)) return 'Target URL must start with http:// or https://';
+      } catch (e) { return 'Enter a full Target URL, e.g. https://books.toscrape.com/'; }
+      if (!payload.item_selector) return 'Item CSS Selector is required.';
+      if (!payload.title_selector) return 'Title Selector is required.';
+      if (!payload.price_selector) return 'Price Selector is required.';
+      return null;
+    }
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      hideBanner();
+      var payload = {
+        preset: activePreset || 'custom',
+        url: fields.url.value.trim(),
+        item_selector: fields.item_selector.value.trim(),
+        title_selector: fields.title_selector.value.trim(),
+        price_selector: fields.price_selector.value.trim()
+      };
+      var invalid = validate(payload);
+      if (invalid) { showBanner('error', 'Check the form', invalid); return; }
+      run(payload);
+    });
+
+    function run(payload) {
+      setBusy(true);
+      startProgress();
+      fetch('/api/demo-run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify(payload)
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (body) { return { res: res, body: body }; });
+      }).then(function (r) {
+        var res = r.res, body = r.body;
+        if (res.status === 429) {
+          var retry = res.headers.get('Retry-After');
+          finishProgress(false);
+          showBanner('warn', 'Demo rate limit reached',
+            (errorText(body) || 'The public sandbox allows a few runs per hour.') + (retry ? ' Try again in ' + formatRetry(retry) + '.' : ' Try again shortly, or book a custom pipeline for unlimited runs.'));
+          return;
+        }
+        if (res.status === 400 || res.status === 422) {
+          finishProgress(false);
+          showBanner('error', 'Request could not be validated', errorText(body) || 'One of the URL or selector fields was rejected by the engine.');
+          return;
+        }
+        if (res.status === 404 || res.status === 405) { return completeRun(sampleRun(payload), true); }
+        if (!res.ok) {
+          finishProgress(false);
+          showBanner('error', 'Extraction failed (' + res.status + ')', errorText(body) || 'The engine hit an unexpected error. Please retry.');
+          return;
+        }
+        completeRun(body, false);
+      }).catch(function () {
+        // No backend reachable (static preview): show a sample run so the UI can be reviewed end-to-end.
+        completeRun(sampleRun(payload), true);
+      }).then(function () { setBusy(false); });
+    }
+
+    function errorText(body) {
+      if (!body) return '';
+      if (typeof body.detail === 'string') return body.detail;
+      if (Array.isArray(body.detail) && body.detail[0]) return body.detail.map(function (d) { return d.msg || String(d); }).join(' · ');
+      return body.error || body.message || '';
+    }
+    function formatRetry(v) {
+      var n = parseInt(v, 10);
+      if (isNaN(n)) return v;
+      return n >= 60 ? Math.ceil(n / 60) + ' min' : n + 's';
+    }
+
+    // ---------- Results ----------
+    function normalize(data) {
+      var s = data.stats || data.kpis || data.summary || data;
+      var rows = data.rows || data.items || data.records || data.preview || [];
+      var total = num(s.total_items, s.total_found, s.total, rows.length);
+      var valid = num(s.valid_records, s.valid, s.cleaned, rows.length);
+      return {
+        runId: data.run_id || data.runId || 'unknown',
+        total: total,
+        valid: valid,
+        quarantined: num(s.quarantined, s.skipped, s.quarantined_skipped, Math.max(total - valid, 0)),
+        duration: num(s.duration_s, s.duration, s.run_duration, 0),
+        rows: rows
+      };
+    }
+    function num() { for (var i = 0; i < arguments.length; i++) { var v = arguments[i]; if (v !== undefined && v !== null && !isNaN(Number(v))) return Number(v); } return 0; }
+
+    function completeRun(data, isSample) {
+      var d = normalize(data);
+      var elapsed = performance.now() - startedAt;
+      // Let the progress read as finished before the dashboard appears.
+      setTimeout(function () {
+        finishProgress(true);
+        renderResults(d, isSample);
+      }, isSample ? Math.max(0, 3200 - elapsed) : 0);
+    }
+
+    function renderResults(d, isSample) {
+      var results = $('results');
+      results.classList.remove('hidden');
+      $('sample-note').classList.toggle('hidden', !isSample);
+      $('run-id-label').textContent = d.runId;
+
+      $('kpi-total').textContent = d.total.toLocaleString();
+      $('kpi-valid').textContent = d.valid.toLocaleString();
+      $('kpi-quarantined').textContent = d.quarantined.toLocaleString();
+      $('kpi-duration').textContent = d.duration.toFixed(2);
+      $('kpi-valid-rate').textContent = d.total ? ((d.valid / d.total) * 100).toFixed(1) + '% pass rate' : '—';
+
+      var id = encodeURIComponent(d.runId);
+      $('dl-xlsx').href = '/api/download/' + id + '/xlsx';
+      $('dl-csv').href = '/api/download/' + id + '/csv';
+      $('dl-json').href = '/api/download/' + id + '/json';
+
+      var anyNumeric = d.rows.some(function (r) { return parsePrice(r.price) !== null; });
+      $('value-col').textContent = anyNumeric ? 'Price' : 'Value';
+      $('table-count').textContent = 'Showing ' + d.rows.length + ' of ' + d.valid.toLocaleString() + ' records';
+
+      var tbody = $('results-body');
+      tbody.innerHTML = '';
+      d.rows.forEach(function (r, i) {
+        var tr = document.createElement('tr');
+        tr.className = 'reveal hover:bg-slate-800/30';
+        tr.style.animationDelay = Math.min(i * 35, 420) + 'ms';
+        tr.innerHTML =
+          '<td class="px-5 py-3 font-mono text-xs text-slate-500">' + (i + 1) + '</td>' +
+          '<td class="max-w-[22rem] px-5 py-3"><p class="truncate text-ink"></p></td>' +
+          '<td class="px-5 py-3">' + priceCell(r) + '</td>' +
+          '<td class="px-5 py-3">' + changeCell(r) + '</td>' +
+          '<td class="px-5 py-3">' + statusCell(r) + '</td>';
+        var titleP = tr.querySelector('td:nth-child(2) p');
+        titleP.textContent = r.title || '—';
+        titleP.title = r.title || '';
+        tbody.appendChild(tr);
+      });
+
+      document.querySelectorAll('#results .kpi').forEach(function (k, i) {
+        k.classList.remove('reveal'); void k.offsetWidth;
+        k.classList.add('reveal'); k.style.animationDelay = (i * 50) + 'ms';
+      });
+      results.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    }
+
+    function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function parsePrice(v) {
+      if (v === null || v === undefined) return null;
+      if (typeof v === 'number') return v;
+      var m = String(v).replace(/,/g, '').match(/-?\d+(\.\d+)?/);
+      return m && /[£$€¥]|^\s*-?\d/.test(String(v)) ? parseFloat(m[0]) : null;
+    }
+    function priceCell(r) {
+      var p = parsePrice(r.price);
+      if (p === null) return '<span class="text-mute">' + esc(r.price || '—') + '</span>';
+      var cur = r.currency || (String(r.price).match(/[£$€¥]/) || ['£'])[0];
+      var prev = parsePrice(r.previous_price);
+      var dropped = prev !== null && p < prev;
+      return '<span class="inline-flex items-baseline gap-2 font-mono">' +
+        '<span class="rounded-md px-2 py-0.5 text-sm ' + (dropped ? 'bg-gain/15 text-gain' : 'bg-slate-800 text-ink') + '">' + esc(cur) + p.toFixed(2) + '</span>' +
+        (prev !== null && prev !== p ? '<span class="text-xs text-slate-500 line-through">' + esc(cur) + prev.toFixed(2) + '</span>' : '') +
+        '</span>';
+    }
+    function changeCell(r) {
+      var c = r.change_pct;
+      if (c === undefined || c === null) {
+        var p = parsePrice(r.price), prev = parsePrice(r.previous_price);
+        if (p !== null && prev) c = ((p - prev) / prev) * 100;
+      }
+      if (c === undefined || c === null || isNaN(c)) return '<span class="text-xs text-slate-500">—</span>';
+      c = Number(c);
+      if (Math.abs(c) < 0.05) return '<span class="font-mono text-xs text-slate-500">0.0%</span>';
+      var down = c < 0;
+      return '<span class="inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 font-mono text-xs font-medium ' + (down ? 'bg-gain/15 text-gain' : 'bg-red-500/10 text-red-300') + '">' +
+        '<svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="' + (down ? 'M12 5v14M5 12l7 7 7-7' : 'M12 19V5M5 12l7-7 7 7') + '"/></svg>' +
+        (down ? '' : '+') + c.toFixed(1) + '%</span>';
+    }
+    function statusCell(r) {
+      var s = (r.status || 'unchanged').toLowerCase();
+      var map = {
+        price_drop: ['Price drop', 'border-gain/30 text-gain'],
+        price_increase: ['Increase', 'border-red-500/30 text-red-300'],
+        new: ['New', 'border-pulse/30 text-pulse'],
+        unchanged: ['Unchanged', 'border-slate-700 text-mute'],
+        valid: ['Valid', 'border-slate-700 text-mute']
+      };
+      var m = map[s] || [s, 'border-slate-700 text-mute'];
+      return '<span class="whitespace-nowrap rounded-full border px-2 py-0.5 text-xs ' + m[1] + '">' + esc(m[0]) + '</span>';
+    }
+
+    // ---------- Sample data (used only when the API is unreachable) ----------
+    function sampleRun(payload) {
+      var isQuotes = payload && /quotes/.test(payload.url || '');
+      if (isQuotes) {
+        return {
+          run_id: 'demo_' + Date.now().toString(36),
+          stats: { total_items: 20, valid_records: 20, quarantined: 0, duration_s: 4.21 },
+          rows: [
+            { title: '“The world as we have created it is a process of our thinking.”', price: 'Albert Einstein', status: 'new' },
+            { title: '“It is our choices, Harry, that show what we truly are.”', price: 'J.K. Rowling', status: 'new' },
+            { title: '“There are only two ways to live your life.”', price: 'Albert Einstein', status: 'new' },
+            { title: '“The person, be it gentleman or lady, who has not pleasure in a good novel…”', price: 'Jane Austen', status: 'new' },
+            { title: '“Imperfection is beauty, madness is genius.”', price: 'Marilyn Monroe', status: 'new' },
+            { title: '“Try not to become a man of success. Rather become a man of value.”', price: 'Albert Einstein', status: 'new' },
+            { title: '“It is better to be hated for what you are than to be loved for what you are not.”', price: 'André Gide', status: 'new' },
+            { title: '“I have not failed. I\'ve just found 10,000 ways that won\'t work.”', price: 'Thomas A. Edison', status: 'new' },
+            { title: '“A woman is like a tea bag; you never know how strong it is until it\'s in hot water.”', price: 'Eleanor Roosevelt', status: 'new' },
+            { title: '“A day without sunshine is like, you know, night.”', price: 'Steve Martin', status: 'new' }
+          ]
+        };
+      }
+      return {
+        run_id: 'demo_' + Date.now().toString(36),
+        stats: { total_items: 40, valid_records: 38, quarantined: 2, duration_s: 6.84 },
+        rows: [
+          { title: 'A Light in the Attic', price: '£41.42', previous_price: '£51.77', status: 'price_drop' },
+          { title: 'Starving Hearts (Triangular Trade Trilogy, #1)', price: '£13.99', previous_price: '£15.99', status: 'price_drop' },
+          { title: 'The Dirty Little Secrets of Getting Your Dream Job', price: '£33.34', previous_price: '£37.04', status: 'price_drop' },
+          { title: 'Sharp Objects', price: '£47.82', previous_price: '£44.20', status: 'price_increase' },
+          { title: 'Sapiens: A Brief History of Humankind', price: '£54.23', status: 'new' },
+          { title: 'The Boys in the Boat', price: '£22.60', status: 'new' },
+          { title: 'Tipping the Velvet', price: '£53.74', previous_price: '£53.74', status: 'unchanged' },
+          { title: 'Soumission', price: '£50.10', previous_price: '£50.10', status: 'unchanged' },
+          { title: 'The Requiem Red', price: '£22.65', previous_price: '£22.65', status: 'unchanged' },
+          { title: 'The Coming Woman: A Novel Based on the Life of Victoria Woodhull', price: '£17.93', previous_price: '£17.93', status: 'unchanged' },
+          { title: 'The Black Maria', price: '£52.15', previous_price: '£52.15', status: 'unchanged' },
+          { title: 'Shakespeare\'s Sonnets', price: '£20.66', previous_price: '£20.66', status: 'unchanged' }
+        ]
+      };
+    }
+
+    // ---------- Sample Excel modal ----------
+    var EXCEL_TABS = {
+      'Summary': [['Metric', 'Value'], ['Target', 'books.toscrape.com'], ['Items found', '40'], ['Valid records', '38'], ['Quarantined', '2'], ['Price drops', '3'], ['Largest drop', '-20.0%  A Light in the Attic'], ['Run duration', '6.84s']],
+      'Price Changes': [['Title', 'Previous', 'Current', 'Change'], ['A Light in the Attic', '£51.77', '£41.42', '-20.0%'], ['Starving Hearts', '£15.99', '£13.99', '-12.5%'], ['The Dirty Little Secrets…', '£37.04', '£33.34', '-10.0%'], ['Sharp Objects', '£44.20', '£47.82', '+8.2%']],
+      'Clean Records': [['Title', 'Price', 'Stock', 'Rating'], ['A Light in the Attic', '£41.42', 'In stock', '3'], ['Tipping the Velvet', '£53.74', 'In stock', '1'], ['Soumission', '£50.10', 'In stock', '1'], ['Sharp Objects', '£47.82', 'In stock', '4'], ['Sapiens', '£54.23', 'In stock', '5']],
+      'Quarantine': [['Row', 'Field', 'Raw value', 'Reason'], ['17', 'price', '£', 'Unparseable currency'], ['33', 'title', '', 'Empty required field']]
+    };
+    var modal = $('excel-modal');
+    function renderExcelTab(name) {
+      var data = EXCEL_TABS[name];
+      var html = '<thead><tr class="bg-obsidian text-mute">' + data[0].map(function (h) { return '<th class="border-b border-r border-slate-800 px-4 py-2.5 font-medium">' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>';
+      data.slice(1).forEach(function (row) {
+        html += '<tr>' + row.map(function (c) {
+          var tone = /^-\d/.test(c) ? 'text-gain' : /^\+\d/.test(c) ? 'text-red-300' : 'text-ink';
+          return '<td class="border-b border-r border-slate-800 px-4 py-2.5 ' + tone + '">' + esc(c) + '</td>';
+        }).join('') + '</tr>';
+      });
+      $('excel-table').innerHTML = html + '</tbody>';
+      $('excel-tabs').querySelectorAll('button').forEach(function (b) {
+        var on = b.textContent === name;
+        b.className = 'btn whitespace-nowrap px-4 py-2.5 text-xs font-medium ' + (on ? 'bg-panel text-gain' : 'text-mute hover:text-ink');
+      });
+    }
+    Object.keys(EXCEL_TABS).forEach(function (name) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.textContent = name;
+      b.addEventListener('click', function () { renderExcelTab(name); });
+      $('excel-tabs').appendChild(b);
+    });
+    function openModal() { renderExcelTab('Summary'); modal.classList.remove('hidden'); modal.classList.add('flex'); $('excel-close').focus(); }
+    function closeModal() { modal.classList.add('hidden'); modal.classList.remove('flex'); }
+    $('sample-excel-btn').addEventListener('click', openModal);
+    $('excel-close').addEventListener('click', closeModal);
+    modal.addEventListener('click', function (e) { if (e.target === modal) closeModal(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeModal(); });
+
+    // ---------- Init ----------
+    selectPreset('ecommerce');
+
+    // Optional preview hook: lets a host page open the dashboard in a given state.
+    var previewState = window.__SP_PREVIEW_STATE;
+    if (previewState === 'results') { startedAt = performance.now() - 5000; completeRun(sampleRun(PRESETS.ecommerce), true); }
+    if (previewState === 'rate-limited') { showBanner('warn', 'Demo rate limit reached', 'The public sandbox allows 3 runs per hour. Try again in 14 min.'); }
+    if (previewState === 'validation-error') { showBanner('error', 'Request could not be validated', 'item_selector matched 0 elements on the first page.'); }
+  })();
+  </script>
+</body>
+</html>

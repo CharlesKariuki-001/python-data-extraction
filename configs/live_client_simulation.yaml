@@ -1,0 +1,38 @@
+# CLIENT SIMULATION. books.toscrape.com is a public practice shop built for learning web scraping, so it is
+# safe to scrape politely. Treat it like a paying client: same steps, same files, same alerts.
+# Only 3 pages (60 books) are read, to be kind to the site and quick to run.
+
+name: books-demo-client
+
+base_url: "https://books.toscrape.com/"
+item_selector: "article.product_pod"
+field_selectors:
+  name: "h3 a"                    # long titles are shortened by the site itself ("A Light in the ...")
+  price: "p.price_color"
+  availability: "p.availability"
+next_selector: "li.next a"
+max_pages: 3
+
+required_fields: [name, price]
+
+tracking:
+  key_fields: [name]
+  watch_fields: [price, availability]
+  price_fields: [price]
+  min_price_change_percent: 1
+  max_removed_percent: 50
+  database: data/books-demo-client.db
+
+export:
+  directory: exports
+  formats: [csv, json, xlsx]
+  keep_history: false
+
+# The URL is NOT here. Put it in an environment variable only when you want to send for real:
+#   export BOOKS_ALERT_WEBHOOK='https://hooks.slack.com/services/...'
+alerts:
+  format: slack
+  url_env: BOOKS_ALERT_WEBHOOK
+  notify_on: [changes, problems]
+  max_items: 10
+  heartbeat_days: 7

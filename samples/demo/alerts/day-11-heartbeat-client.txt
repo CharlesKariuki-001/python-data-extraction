@@ -1,0 +1,5 @@
++-- #client-alerts (slack) -----------------------------------------------
+| ✅ brewhaus-demo: still monitoring
+|
+| Monitoring is running and nothing needs your attention. Since 2026-11-23: 3 check(s), 12 item(s) watched, 0 change(s) noticed. 1 check(s) had trouble and were reported.
++-------------------------------------------------------------------------

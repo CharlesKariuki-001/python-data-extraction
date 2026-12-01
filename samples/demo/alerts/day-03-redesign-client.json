@@ -1,0 +1,27 @@
+{
+  "text": "⚠️ brewhaus-demo: needs attention: A problem was detected. No changes were reported for this run.",
+  "blocks": [
+    {
+      "type": "header",
+      "text": {
+        "type": "plain_text",
+        "text": "⚠️ brewhaus-demo: needs attention",
+        "emoji": true
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "A problem was detected. No changes were reported for this run."
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "*Needs attention*\n• Removals were held back: the site returned no usable items, but 12 item(s) were being tracked. Check the site and the selectors."
+      }
+    }
+  ]
+}

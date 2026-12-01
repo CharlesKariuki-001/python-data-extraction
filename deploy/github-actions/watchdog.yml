@@ -1,0 +1,58 @@
+# The watchdog. Copy this file to .github/workflows/watchdog.yml in your PRIVATE ops repo.
+# It runs SEPARATELY from the monitor and reads its run log, so "the monitor did not run at all"
+# (the failure nothing inside the monitor can report) still reaches you.
+name: watchdog
+
+on:
+  schedule:
+    - cron: "41 */6 * * *"          # every 6 hours, at an odd minute
+  workflow_dispatch:
+
+concurrency:
+  group: watchdog
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  TOOL_REPO: CharlesKariuki-001/python-data-extraction
+  PYTHONPATH: ${{ github.workspace }}/tool
+
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the ops repo (client configs)
+        uses: actions/checkout@v4
+
+      - name: Check out the tool (the same TOOL_REF as the monitor)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.TOOL_REPO }}
+          ref: ${{ vars.TOOL_REF || 'main' }}
+          path: tool
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tool/requirements.txt
+
+      - name: Install the tool (no browser needed to read a log)
+        run: python -m pip install -r tool/requirements.txt
+
+      - name: Read the robot's memory
+        run: bash tool/deploy/github-actions/scripts/state_pull.sh state
+
+      - name: Is every client being checked on time?
+        env:
+          OPS_WEBHOOK: ${{ secrets.OPS_WEBHOOK }}
+        run: >
+          python -m src status clients/
+          --log state/runs.jsonl
+          --max-age-hours 36
+          --ops-webhook-env OPS_WEBHOOK

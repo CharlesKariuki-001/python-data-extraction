@@ -1,0 +1,20 @@
+{
+  "site": "brewhaus-demo",
+  "run_id": 5,
+  "baseline": false,
+  "scrape_complete": true,
+  "suspicious": false,
+  "suspicious_reason": null,
+  "counts": {
+    "new": 0,
+    "changed": 0,
+    "removed": 0,
+    "returned": 0,
+    "held_back_removals": 0
+  },
+  "new": [],
+  "changed": [],
+  "removed": [],
+  "returned": [],
+  "held_back_removals": []
+}

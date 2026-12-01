@@ -1,0 +1,6 @@
+# Never commit these. state/ is a separate branch (see deploy/README.md); out/ and tool/ are per-run.
+/state/
+/out/
+/tool/
+__pycache__/
+.env

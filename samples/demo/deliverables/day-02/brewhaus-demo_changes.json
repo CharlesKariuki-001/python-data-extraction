@@ -1,0 +1,104 @@
+{
+  "site": "brewhaus-demo",
+  "run_id": 2,
+  "baseline": false,
+  "scrape_complete": true,
+  "suspicious": false,
+  "suspicious_reason": null,
+  "counts": {
+    "new": 1,
+    "changed": 3,
+    "removed": 1,
+    "returned": 0,
+    "held_back_removals": 0
+  },
+  "new": [
+    {
+      "label": "Hand Grinder Mini",
+      "item_key": "[\"hand grinder mini\"]",
+      "kind": "new",
+      "changes": [],
+      "record": {
+        "name": "Hand Grinder Mini",
+        "price": "$45.00",
+        "price_value": 45.0,
+        "availability": "In stock"
+      }
+    }
+  ],
+  "changed": [
+    {
+      "label": "Pour-Over Kettle 1L",
+      "item_key": "[\"pour-over kettle 1l\"]",
+      "kind": "changed",
+      "changes": [
+        {
+          "field": "price",
+          "old": "$89.00",
+          "new": "$71.20",
+          "percent": -20.0
+        }
+      ],
+      "record": {
+        "name": "Pour-Over Kettle 1L",
+        "price": "$71.20",
+        "price_value": 71.2,
+        "availability": "In stock"
+      }
+    },
+    {
+      "label": "Burr Grinder Pro",
+      "item_key": "[\"burr grinder pro\"]",
+      "kind": "changed",
+      "changes": [
+        {
+          "field": "price",
+          "old": "$129.00",
+          "new": "$119.00",
+          "percent": -7.75
+        }
+      ],
+      "record": {
+        "name": "Burr Grinder Pro",
+        "price": "$119.00",
+        "price_value": 119.0,
+        "availability": "In stock"
+      }
+    },
+    {
+      "label": "Digital Scale",
+      "item_key": "[\"digital scale\"]",
+      "kind": "changed",
+      "changes": [
+        {
+          "field": "availability",
+          "old": "In stock",
+          "new": "Out of stock",
+          "percent": null
+        }
+      ],
+      "record": {
+        "name": "Digital Scale",
+        "price": "$39.00",
+        "price_value": 39.0,
+        "availability": "Out of stock"
+      }
+    }
+  ],
+  "removed": [
+    {
+      "label": "Gift Card",
+      "item_key": "[\"gift card\"]",
+      "kind": "removed",
+      "changes": [],
+      "record": {
+        "availability": "In stock",
+        "name": "Gift Card",
+        "price": "$50.00",
+        "price_value": 50.0
+      }
+    }
+  ],
+  "returned": [],
+  "held_back_removals": []
+}

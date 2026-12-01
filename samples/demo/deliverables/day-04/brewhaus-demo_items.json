@@ -1,0 +1,74 @@
+[
+  {
+    "name": "Pour-Over Kettle 1L",
+    "price": "$71.20",
+    "price_value": 71.2,
+    "availability": "In stock"
+  },
+  {
+    "name": "Burr Grinder Pro",
+    "price": "$119.00",
+    "price_value": 119.0,
+    "availability": "In stock"
+  },
+  {
+    "name": "Ceramic Dripper",
+    "price": "$24.50",
+    "price_value": 24.5,
+    "availability": "In stock"
+  },
+  {
+    "name": "Paper Filters (100)",
+    "price": "$8.90",
+    "price_value": 8.9,
+    "availability": "In stock"
+  },
+  {
+    "name": "Digital Scale",
+    "price": "$39.00",
+    "price_value": 39.0,
+    "availability": "Out of stock"
+  },
+  {
+    "name": "French Press 600ml",
+    "price": "$27.00",
+    "price_value": 27.0,
+    "availability": "In stock"
+  },
+  {
+    "name": "Cold Brew Jar",
+    "price": "$18.00",
+    "price_value": 18.0,
+    "availability": "In stock"
+  },
+  {
+    "name": "Milk Frother",
+    "price": "$15.50",
+    "price_value": 15.5,
+    "availability": "In stock"
+  },
+  {
+    "name": "Travel Mug",
+    "price": "$22.00",
+    "price_value": 22.0,
+    "availability": "In stock"
+  },
+  {
+    "name": "Espresso Cups (set of 4)",
+    "price": "$19.90",
+    "price_value": 19.9,
+    "availability": "In stock"
+  },
+  {
+    "name": "Cleaning Tablets",
+    "price": "$9.50",
+    "price_value": 9.5,
+    "availability": "In stock"
+  },
+  {
+    "name": "Hand Grinder Mini",
+    "price": "$45.00",
+    "price_value": 45.0,
+    "availability": "In stock"
+  }
+]

@@ -1,0 +1,8 @@
++-- #client-alerts (slack) -----------------------------------------------
+| ⚠️ brewhaus-demo: needs attention
+|
+| A problem was detected. No changes were reported for this run.
+|
+| Needs attention
+| • Removals were held back: the site returned no usable items, but 12 item(s) were being tracked. Check the site and the selectors.
++-------------------------------------------------------------------------

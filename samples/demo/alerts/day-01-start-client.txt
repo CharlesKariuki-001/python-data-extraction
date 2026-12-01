@@ -1,0 +1,5 @@
++-- #client-alerts (slack) -----------------------------------------------
+| ✅ brewhaus-demo: monitoring started
+|
+| 12 item(s) remembered as the starting point. You will be told when something changes.
++-------------------------------------------------------------------------

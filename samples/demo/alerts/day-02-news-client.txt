@@ -1,0 +1,16 @@
++-- #client-alerts (slack) -----------------------------------------------
+| brewhaus-demo: changes detected
+|
+| 3 changed · 1 new · 1 removed
+|
+| Changed (3)
+| • Pour-Over Kettle 1L: price $89.00 → $71.20 (-20.0%)
+| • Burr Grinder Pro: price $129.00 → $119.00 (-7.8%)
+| • Digital Scale: availability In stock → Out of stock
+|
+| New (1)
+| • Hand Grinder Mini (price: $45.00, availability: In stock)
+|
+| Removed (1)
+| • Gift Card (price: $50.00, availability: In stock)
++-------------------------------------------------------------------------

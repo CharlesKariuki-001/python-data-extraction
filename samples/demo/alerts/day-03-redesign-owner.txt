@@ -1,0 +1,8 @@
++-- #ops-only (slack) ----------------------------------------------------
+| ⚠️ Monitoring: 1 of 1 site(s) need attention
+|
+| These sites did not finish cleanly in the last fleet run.
+|
+| Needs attention
+| • brewhaus-demo: SUSPICIOUS: 12 removal(s) held back · most items vanished at once; removals held back
++-------------------------------------------------------------------------

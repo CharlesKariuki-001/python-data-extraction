@@ -1,0 +1,5 @@
+{"at": "2026-11-21T07:23:00+00:00", "config": "brewhaus-demo", "site": "brewhaus-demo", "code": 0, "label": "OK", "seconds": 2.7, "detail": "first run: 12 item(s) remembered"}
+{"at": "2026-11-22T07:23:00+00:00", "config": "brewhaus-demo", "site": "brewhaus-demo", "code": 0, "label": "OK", "seconds": 2.5, "detail": "3 changed · 1 new · 1 removed"}
+{"at": "2026-11-23T07:23:00+00:00", "config": "brewhaus-demo", "site": "brewhaus-demo", "code": 4, "label": "SUSPICIOUS", "seconds": 1.2, "detail": "12 removal(s) held back · most items vanished at once; removals held back"}
+{"at": "2026-11-24T07:23:00+00:00", "config": "brewhaus-demo", "site": "brewhaus-demo", "code": 0, "label": "OK", "seconds": 2.3, "detail": "no changes"}
+{"at": "2026-12-01T07:23:00+00:00", "config": "brewhaus-demo", "site": "brewhaus-demo", "code": 0, "label": "OK", "seconds": 2.6, "detail": "no changes"}

@@ -135,7 +135,7 @@ class FleetCheck:
         return not self.conflicts and all(c.ok for c in self.checks)
 
 
-def check_config(path: Path, environ=None) -> ConfigCheck:
+def check_config(path: Path, environ=None, state_dir=None) -> ConfigCheck:
     environ = os.environ if environ is None else environ
     check = ConfigCheck(path=Path(path))
     try:
@@ -144,6 +144,15 @@ def check_config(path: Path, environ=None) -> ConfigCheck:
         check.errors = explain_error(exc)
         return check
     check.model, check.name = model, model.name
+    if state_dir is not None and model.tracking is not None:
+        # On a fresh machine (a CI runner) only the state folder is brought back. A notebook kept anywhere
+        # else is forgotten after every run, so EVERY run looks like a first run and nothing is ever reported.
+        notebook, root = Path(model.tracking.database).resolve(), Path(state_dir).resolve()
+        if not notebook.is_relative_to(root):
+            check.errors.append(
+                f"tracking.database '{model.tracking.database}' is outside the state folder "
+                f"'{state_dir}'. A scheduled run on a fresh machine would forget it and treat every run "
+                f"as the first one. Put the notebook under {state_dir}/")
     if model.alerts is not None:
         if not environ.get(model.alerts.url_env, "").strip():
             check.warnings.append(f"alerts: environment variable {model.alerts.url_env} is not set "
@@ -181,8 +190,8 @@ def _conflicts(checks) -> list:
     return problems
 
 
-def check_fleet(files, environ=None) -> FleetCheck:
-    checks = [check_config(path, environ) for path in files]
+def check_fleet(files, environ=None, state_dir=None) -> FleetCheck:
+    checks = [check_config(path, environ, state_dir) for path in files]
     return FleetCheck(checks, _conflicts(checks))
 
 
@@ -236,7 +245,7 @@ def select(checks, only=(), skip=()) -> list:
 
 def run_fleet(files, output_dir="data", extra_args=(), only=(), skip=(), delay: float = 0.0,
               runner=None, sleep=time.sleep, clock=time.monotonic, out=print, environ=None,
-              on_result=None) -> list:
+              on_result=None, state_dir=None) -> list:
     """
     Run every selected site in turn and return one SiteResult each.
 
@@ -249,7 +258,7 @@ def run_fleet(files, output_dir="data", extra_args=(), only=(), skip=(), delay: 
     lose the record of the sites that already ran.
     """
     runner = runner or run_one
-    fleet = check_fleet(files, environ)
+    fleet = check_fleet(files, environ, state_dir)
     if fleet.conflicts:
         raise FleetError("refusing to run, because these configs would damage each other:\n  - "
                          + "\n  - ".join(fleet.conflicts))

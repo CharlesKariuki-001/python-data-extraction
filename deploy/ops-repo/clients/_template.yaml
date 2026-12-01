@@ -1,0 +1,25 @@
+# Copy this file to clients/<client-name>.yaml and edit it. Files starting with _ or example are skipped.
+# Rules for scheduled runs:
+#   * the notebook MUST live under state/  (the folder that is saved between runs)
+#   * exports go under out/                 (kept as a 7-day artifact; they are not saved long-term)
+name: client-name
+base_url: "https://shop.example/products"
+item_selector: ".product"
+field_selectors:
+  name: ".title"
+  price: ".price"
+next_selector: "a.next"
+
+tracking:
+  key_fields: [name]
+  price_fields: [price]
+  database: state/client-name.db
+
+export:
+  formats: [xlsx]
+  directory: out/exports/client-name
+
+alerts:
+  format: slack
+  url_env: CLIENT_NAME_WEBHOOK           # the NAME of a line in the CLIENT_ENV secret, never the URL
+  heartbeat_days: 7

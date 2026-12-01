@@ -1,0 +1,40 @@
+# Version control and CI
+.git
+.gitignore
+.github
+
+# Python noise
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+*.egg-info/
+
+# Tests and docs are not needed to serve the demo
+tests/
+docs/
+*.md
+
+# Local data, notebooks, run output and secrets must never be baked into an image
+data/
+demo-output/
+*.db
+*.sqlite
+*.sqlite3
+*.jsonl
+*.log
+.env
+.env.*
+*.pem
+*.key
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Dockerfile
+.dockerignore

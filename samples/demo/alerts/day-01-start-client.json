@@ -1,0 +1,20 @@
+{
+  "text": "✅ brewhaus-demo: monitoring started: 12 item(s) remembered as the starting point. You will be told when something changes.",
+  "blocks": [
+    {
+      "type": "header",
+      "text": {
+        "type": "plain_text",
+        "text": "✅ brewhaus-demo: monitoring started",
+        "emoji": true
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "12 item(s) remembered as the starting point. You will be told when something changes."
+      }
+    }
+  ]
+}

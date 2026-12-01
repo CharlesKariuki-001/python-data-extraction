@@ -27,13 +27,31 @@ LINE_LIMIT = 300
 OPS_FORMATS = ("slack", "discord", "generic")
 
 
-def ops_url(env_name: str, environ=None) -> str:
-    """The on-call webhook URL, from the environment. Refuses a URL typed where a NAME belongs."""
+def env_url(flag: str, env_name: str, environ=None) -> str:
+    """A URL from the environment. Refuses a URL typed where a NAME belongs."""
     if "://" in env_name or not re.fullmatch(r"[A-Z_][A-Z0-9_]*", env_name):
         raise NotifyError(
-            "--ops-webhook-env must be the NAME of an environment variable (like OPS_WEBHOOK), "
+            f"{flag} must be the NAME of an environment variable (like OPS_WEBHOOK), "
             "not the URL itself. A URL typed on the command line stays in your shell history.")
     return load_webhook_url(env_name, environ)
+
+
+def ops_url(env_name: str, environ=None) -> str:
+    """The on-call webhook URL."""
+    return env_url("--ops-webhook-env", env_name, environ)
+
+
+def ping_url(env_name: str, environ=None) -> str:
+    """The dead-man's-switch URL (a service such as healthchecks.io that alarms when pings STOP)."""
+    return env_url("--ping-env", env_name, environ)
+
+
+def send_ping(url: str, sites: int, attention: int, timeout: float = 10.0, attempts: int = 3,
+              send=send_webhook):
+    """Say "the robot finished a run". Sent whatever the sites' results were: sites in trouble are
+    the on-call alert's job; this only proves the robot itself is alive."""
+    return send(url, {"event": "monitor.ping", "sites": sites, "attention": attention},
+                timeout=timeout, max_attempts=attempts)
 
 
 def _clip(text: str) -> str:

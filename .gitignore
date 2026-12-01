@@ -12,3 +12,4 @@ data/*.db*
 data/*.json
 exports/
 data/outbox/data/*.json
+demo-output/data/*.jsonl
