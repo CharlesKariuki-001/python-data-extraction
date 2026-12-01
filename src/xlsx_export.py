@@ -97,7 +97,7 @@ def _fill_table(ws, columns, rows, formats=None) -> None:
             fmt = formats.get(columns[c - 1])
             if fmt and isinstance(value, (int, float)) and not isinstance(value, bool):
                 cell.number_format = fmt
-    if columns:
+    if columns and rows:
         ws.freeze_panes = "A2"
         ws.auto_filter.ref = f"A1:{get_column_letter(len(columns))}{max(len(rows) + 1, 1)}"
     _fit_widths(ws)
