@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WebTrack — Automated Web Intelligence & Price-Drop Monitoring</title>
-  <meta name="description" content="Zero-maintenance web data extraction and competitor price-drop monitoring. Playwright rendering, SQLite change detection, styled Excel reports and Slack alerts." />
+  <title>WebTrack — Website Data to Excel, Automatically</title>
+  <meta name="description" content="Zero-maintenance web data extraction and competitor price-drop monitoring. Paste any public website with a list of items and get clean Excel, CSV and JSON back. Three free demo runs, no sign-up." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -322,6 +322,8 @@
           </svg>
           Explore sample report
         </button>
+
+        <a href="#savings" class="group inline-flex min-h-12 items-center justify-center gap-2 rounded-md px-3 py-3 text-sm font-medium text-slate-400 underline decoration-slate-700 underline-offset-4 transition-colors hover:text-cyan-300">See how much time you could save</a>
       </div>
 
       <!-- Metrics -->
@@ -329,32 +331,32 @@
 
         <div class="wt-metric pr-3 sm:pr-6">
           <p class="font-mono text-[10px] uppercase tracking-[1.5px] text-slate-500">
-            Avg. run
+            Free runs
           </p>
           <p class="mt-2 text-2xl font-semibold tracking-tight text-slate-100 sm:text-3xl">
-            6.8<span class="ml-1 text-sm font-medium text-slate-500">s</span>
+            3
           </p>
-          <p class="mt-1 text-[10px] text-slate-600 sm:text-xs">Execution time</p>
+          <p class="mt-1 text-[10px] text-slate-600 sm:text-xs">No sign-up</p>
         </div>
 
         <div class="wt-metric border-l border-white/[0.09] px-3 sm:px-6">
           <p class="font-mono text-[10px] uppercase tracking-[1.5px] text-slate-500">
-            Field accuracy
+            Downloads
           </p>
           <p class="mt-2 text-2xl font-semibold tracking-tight text-slate-100 sm:text-3xl">
-            99.4<span class="text-sm font-medium text-slate-500">%</span>
+            3
           </p>
-          <p class="mt-1 text-[10px] text-slate-600 sm:text-xs">Extraction quality</p>
+          <p class="mt-1 text-[10px] text-slate-600 sm:text-xs">Excel, CSV, JSON</p>
         </div>
 
         <div class="wt-metric border-l border-white/[0.09] pl-3 sm:pl-6">
           <p class="font-mono text-[10px] uppercase tracking-[1.5px] text-slate-500">
-            Repairs
+            Setup
           </p>
           <p class="mt-2 text-2xl font-semibold tracking-tight text-emerald-400 sm:text-3xl">
-            Auto
+            None
           </p>
-          <p class="mt-1 text-[10px] text-slate-600 sm:text-xs">Selector recovery</p>
+          <p class="mt-1 text-[10px] text-slate-600 sm:text-xs">Found automatically</p>
         </div>
 
       </div>
@@ -381,7 +383,7 @@
             </div>
             <div>
               <p class="text-xs font-semibold tracking-wide text-slate-200">Extraction console</p>
-              <p class="mt-0.5 font-mono text-[9px] uppercase tracking-[1.5px] text-slate-500">Pipeline execution / live view</p>
+              <p class="mt-0.5 font-mono text-[9px] uppercase tracking-[1.5px] text-slate-500">Illustration / sample view</p>
             </div>
           </div>
 
@@ -393,7 +395,7 @@
 
         <!-- Run metadata -->
         <div class="flex items-center justify-between gap-3 border-b border-white/[0.06] px-4 py-3 font-mono text-[10px] text-slate-500 sm:px-5">
-          <span>SESSION / 8F2C41</span>
+          <span>SAMPLE SESSION</span>
           <span>BOOKS.TOSCRAPE.COM</span>
         </div>
 
@@ -554,9 +556,7 @@
         </h2>
 
         <p class="mt-3 max-w-2xl text-sm leading-7 text-slate-400 sm:text-base">
-          Give WebTrack a catalog URL. The engine discovers product records,
-          identifies prices, validates the results and prepares your report
-          automatically.
+          Paste the address of any public page that shows a list of things: products, jobs, homes, cars or a table. WebTrack finds the list, cleans it up and builds your file.
         </p>
       </div>
 
@@ -671,7 +671,7 @@
             </div>
 
             <div class="sandbox-url-wrap">
-              <span class="url-prefix" aria-hidden="true">https://</span>
+              <span id="url-scheme" class="url-prefix" aria-hidden="true">https://</span>
               <input id="f-url" name="url" type="url" required autocomplete="url" inputmode="url" spellcheck="false" placeholder="books.toscrape.com/" aria-describedby="url-help" class="w-full font-mono text-sm" />
               <button id="url-clear" class="url-clear" type="button" aria-label="Clear target URL" hidden>×</button>
             </div>
@@ -681,7 +681,7 @@
                 <circle cx="12" cy="12" r="9"/>
                 <path d="M12 11v5M12 8h.01"/>
               </svg>
-              Paste a public product or catalog URL. WebTrack attempts to identify repeating product records and their price fields.
+              Paste a public web address. WebTrack looks for the list on the page by itself. If a site blocks us, you can ask for a free sample instead.
             </p>
           </div>
 
@@ -750,7 +750,7 @@
             <div>
               <p class="text-xs font-medium text-slate-300">Automatic discovery</p>
               <p class="mt-1 text-[11px] leading-5 text-slate-500">
-                No CSS selectors to configure manually. The engine examines the page structure and identifies candidate product fields.
+                Nothing to set up. WebTrack reads the page and works out which parts are the names and which are the prices.
               </p>
             </div>
           </div>
@@ -804,7 +804,7 @@
 
           <div class="idle-explainer mt-5 rounded-lg border border-white/[0.07] bg-black/15 px-3.5 py-3">
             <p class="text-[10px] font-semibold uppercase tracking-[1.2px] text-slate-400">What the engine does</p>
-            <p class="mt-1.5 text-[11px] leading-5 text-slate-500">Fetches the page → detects repeating records → cleans and validates values → exports a structured Excel workbook.</p>
+            <p class="mt-1.5 text-[11px] leading-5 text-slate-500">Opens the page → finds the list → cleans the values → builds your Excel file.</p>
           </div>
 
           <!-- Process stages -->
@@ -856,10 +856,10 @@
                 <span class="step-dot mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-slate-600"></span>
                 <div>
                   <p class="step-label text-xs font-medium text-slate-400">
-                    04 // Compiling 6-Tab Excel Workbook
+                    04 // Building Your Excel File
                   </p>
                   <p class="mt-1 text-[10px] leading-5 text-slate-500">
-                    Summary, Items, New, Changed, Removed &amp; Returned
+                    Clean rows, flagged rows &amp; a summary
                   </p>
                 </div>
               </li>
@@ -948,12 +948,17 @@
 
         </div>
 
-        <div id="fallback-card" class="fallback-card" hidden>
+        <div id="fallback-card" class="fallback-card" role="region" aria-labelledby="fallback-title" hidden>
           <div class="fallback-mark" aria-hidden="true">!</div>
-          <p class="fallback-kicker">Target requires a different route</p>
-          <h4>Protected / Custom Site Detected</h4>
-          <p>WebTrack could not reliably access or map this target from the demo environment. Request a free sample workbook and we’ll review the exact URL.</p>
-          <a id="fallback-mail" class="fallback-action" href="mailto:hello@webtrack.io">Get a Free Sample .xlsx <span aria-hidden="true">↗</span></a>
+          <p class="fallback-kicker">We can still get you this data</p>
+          <h4 id="fallback-title" tabindex="-1">Custom Site / Firewall Detected — Request a Free Sample Dataset</h4>
+          <p>Public cloud demos run without residential proxies or custom session rules. Want clean Excel data from this exact site? I'll configure a custom WebTrack pipeline and send you a free sample <code>.xlsx</code>.</p>
+          <code id="fallback-url" class="fallback-url">—</code>
+          <p id="fallback-why" class="fallback-why"></p>
+          <div class="fallback-actions">
+            <a id="fallback-mail" class="fallback-action" href="mailto:charlesmburukariuki@gmail.com?subject=WebTrack%20Free%20Sample%20Request&amp;body=Target%20URL:%20">Get Free Sample <code>.xlsx</code> for This URL <span aria-hidden="true">↗</span></a>
+            <a id="fallback-upwork" class="fallback-secondary" href="#pricing">Book Custom Setup on Upwork</a>
+          </div>
           <button id="fallback-reset" type="button" class="fallback-reset">Back to extraction monitor</button>
         </div>
       </aside>
@@ -976,7 +981,7 @@
 
 
         <!-- ============ RESULTS ============ -->
-        <div id="results" class="mt-12 hidden scroll-mt-24">
+        <section class="results-section"><div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8"><div id="results" class="hidden scroll-mt-24 pb-16">
           <div class="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h3 class="text-xl font-semibold tracking-tight">Run results</h3>
@@ -1033,6 +1038,60 @@
       </div>
     </section>
 
+    <!-- ============ SAVINGS SLIDER ============ -->
+    <section id="savings" class="scroll-mt-20 border-t border-slate-800/80">
+      <div class="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+        <h2 class="max-w-2xl text-2xl font-semibold tracking-tight sm:text-3xl">How much is copying data by hand costing you?</h2>
+        <p class="mt-2 max-w-2xl text-mute">Move the two sliders. The numbers update as you go.</p>
+        <div class="roi-card mt-8 grid gap-8 lg:grid-cols-2">
+          <div class="space-y-8">
+            <div>
+              <label class="roi-label" for="roi-hours"><span>Hours you spend copying data each week</span><output id="roi-hours-out" for="roi-hours">5 hours a week</output></label>
+              <input id="roi-hours" class="roi-range" type="range" min="1" max="40" step="1" value="5" />
+            </div>
+            <div>
+              <label class="roi-label" for="roi-rate"><span>What one hour of your time is worth</span><output id="roi-rate-out" for="roi-rate">$25 an hour</output></label>
+              <input id="roi-rate" class="roi-range" type="range" min="10" max="150" step="5" value="25" />
+            </div>
+            <p class="text-xs text-slate-500">A month is counted as about 4⅓ weeks. These are your own numbers, so treat the answer as an estimate.</p>
+          </div>
+          <div class="roi-result" aria-live="polite">
+            <p class="text-sm text-slate-300">Time you could get back is worth about</p>
+            <p class="roi-money"><span id="roi-money">$0</span><span class="ml-2 text-base font-medium text-slate-400">a month</span></p>
+            <p id="roi-time" class="mt-2 text-sm text-slate-400"></p>
+            <div class="roi-bars">
+              <div class="roi-bar-row"><span>By hand</span><span class="roi-track"><span id="roi-bar-hand" class="roi-fill hand" style="width:50%"></span></span><b id="roi-hand">$0</b></div>
+              <div class="roi-bar-row"><span>Monthly plan</span><span class="roi-track"><span id="roi-bar-plan" class="roi-fill plan" style="width:50%"></span></span><b>$220</b></div>
+            </div>
+            <p id="roi-verdict" data-tone="neutral"></p>
+            <a id="roi-cta" href="mailto:charlesmburukariuki@gmail.com" class="btn mt-5 inline-flex rounded-lg bg-pulse px-4 py-2.5 text-sm font-semibold text-obsidian hover:bg-cyan-400">Get a free sample file</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ PICTURES AND VIDEO ============ -->
+    <section id="gallery" class="scroll-mt-20 border-t border-slate-800/80">
+      <div class="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+        <h2 class="max-w-2xl text-2xl font-semibold tracking-tight sm:text-3xl">See what you get</h2>
+        <p class="mt-2 max-w-2xl text-mute">A short video and two pictures. Add your own files in the <code>static/media</code> folder and they appear here by themselves.</p>
+        <div class="mt-8 grid gap-6 lg:grid-cols-3">
+          <figure class="lg:col-span-2">
+            <div class="media-slot media-16x9" data-video="/static/media/demo.mp4" data-src="/static/media/demo-poster.jpg" data-alt="A short video of a website turning into an Excel file">
+              <div class="media-ph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4.5-2.5z"/></svg><strong>Video slot (16:9)</strong><span>A 30-second walk-through goes here.</span></div>
+            </div>
+            <figcaption class="media-caption"><b>From web page to spreadsheet.</b> Paste an address and watch the file get built.</figcaption>
+          </figure>
+          <figure>
+            <div class="media-slot media-4x3" data-src="/static/media/excel-report.png" data-alt="A finished Excel report">
+              <div class="media-ph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg><strong>Picture slot (4:3)</strong><span>A finished Excel file.</span></div>
+            </div>
+            <figcaption class="media-caption"><b>Your Excel file.</b> Tidy columns, ready to open.</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
     <!-- ============ COMMERCIAL FOOTER ============ -->
     <section id="pricing" class="scroll-mt-20 border-t border-slate-800/80">
       <span id="contact-cta" class="scroll-mt-20 block h-0" aria-hidden="true"></span>
@@ -1050,7 +1109,7 @@
               <li>XLSX, CSV and JSON</li>
               <li>48-hour turnaround</li>
             </ul>
-            <a href="mailto:hello@webtrack.io?subject=One-Off%20Extraction" class="btn mt-auto block rounded-lg border border-slate-700 px-4 py-2.5 text-center text-sm font-medium text-ink hover:border-slate-500">Request a quote</a>
+            <a href="mailto:charlesmburukariuki@gmail.com?subject=One-Off%20Extraction" class="btn mt-auto block rounded-lg border border-slate-700 px-4 py-2.5 text-center text-sm font-medium text-ink hover:border-slate-500">Request a quote</a>
           </article>
 
           <article class="card-glow relative flex flex-col rounded-2xl border border-pulse/40 bg-panel p-6">
@@ -1065,7 +1124,7 @@
               <li>Slack or email price-drop alerts</li>
               <li>Self-healing selector maintenance</li>
             </ul>
-            <a href="mailto:hello@webtrack.io?subject=Weekly%20Price-Drop%20Retainer" class="btn mt-auto block rounded-lg bg-pulse px-4 py-2.5 text-center text-sm font-semibold text-obsidian hover:bg-cyan-400">Start a retainer</a>
+            <a href="mailto:charlesmburukariuki@gmail.com?subject=Weekly%20Price-Drop%20Retainer" class="btn mt-auto block rounded-lg bg-pulse px-4 py-2.5 text-center text-sm font-semibold text-obsidian hover:bg-cyan-400">Start a retainer</a>
           </article>
 
           <article class="card-glow flex flex-col rounded-2xl border border-slate-800/80 bg-panel p-6">
@@ -1077,7 +1136,7 @@
               <li>Webhooks on every change</li>
               <li>SLA and run monitoring</li>
             </ul>
-            <a href="mailto:hello@webtrack.io?subject=Custom%20API%20Bridge" class="btn mt-auto block rounded-lg border border-slate-700 px-4 py-2.5 text-center text-sm font-medium text-ink hover:border-slate-500">Scope a bridge</a>
+            <a href="mailto:charlesmburukariuki@gmail.com?subject=Custom%20API%20Bridge" class="btn mt-auto block rounded-lg border border-slate-700 px-4 py-2.5 text-center text-sm font-medium text-ink hover:border-slate-500">Scope a bridge</a>
           </article>
         </div>
 
@@ -1085,10 +1144,10 @@
         <div class="mt-6 flex flex-col gap-4 rounded-2xl border border-slate-800/80 bg-[#0B111C] p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p class="font-medium">Need a pipeline scoped this week?</p>
-            <p class="mt-0.5 text-sm text-mute">Reply within one business day. Free 20-minute feasibility call.</p>
+            <p class="mt-0.5 text-sm text-mute">Send the website you care about and I will reply with what is possible.</p>
           </div>
           <div class="flex flex-wrap gap-2">
-            <a href="mailto:hello@webtrack.io" class="btn whitespace-nowrap rounded-lg bg-pulse px-4 py-2.5 text-sm font-semibold text-obsidian hover:bg-cyan-400">Email us</a>
+            <a href="mailto:charlesmburukariuki@gmail.com" class="btn whitespace-nowrap rounded-lg bg-pulse px-4 py-2.5 text-sm font-semibold text-obsidian hover:bg-cyan-400">Email me</a>
             <a href="https://www.upwork.com/" target="_blank" rel="noopener" class="btn whitespace-nowrap rounded-lg border border-slate-700 px-4 py-2.5 text-sm font-medium text-ink hover:border-slate-500">Hire on Upwork</a>
             <a href="https://www.linkedin.com/" target="_blank" rel="noopener" class="btn whitespace-nowrap rounded-lg border border-slate-700 px-4 py-2.5 text-sm font-medium text-ink hover:border-slate-500">LinkedIn</a>
           </div>
@@ -1099,7 +1158,7 @@
 
   <footer class="border-t border-slate-800/80">
     <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-xs text-slate-500 sm:px-6 lg:px-8">
-      <p>© 2025 WebTrack. Public data only.</p>
+      <p>© <span id="year">2026</span> WebTrack. Public data only.</p>
       <p class="font-mono">Playwright · SQLite · openpyxl</p>
     </div>
   </footer>
@@ -1110,7 +1169,7 @@
       <div class="flex items-center justify-between border-b border-slate-800 px-5 py-4">
         <div>
           <p id="excel-modal-title" class="font-medium">webtrack_report.xlsx</p>
-          <p class="text-xs text-mute">Sample output · books.toscrape.com</p>
+          <p class="text-xs text-mute">Illustration of the layout · sample values, not a live run</p>
         </div>
         <button type="button" id="excel-close" class="btn rounded-md p-1.5 text-mute hover:bg-slate-800 hover:text-ink" aria-label="Close">
           <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -1123,24 +1182,51 @@
     </div>
   </div>
 
+
   <script>
   (function () {
     'use strict';
 
-    // ---------- Presets ----------
-    // A preset only fills the URL box. The server owns the selectors; a pasted URL is detected automatically.
+    // ---------- Settings you may want to change ----------
+    var CONTACT_EMAIL = 'charlesmburukariuki@gmail.com';
+    var TRIAL_LIMIT = 3;                                   // must match MAX_DEMO_TRIALS in src/web_ui.py
+    var TRIAL_KEY = 'webtrack_trials_used';
+    var TRIAL_SINCE_KEY = 'webtrack_trials_since';
+    var TRIAL_WINDOW_MS = 24 * 60 * 60 * 1000;             // must match DEMO_TRIAL_WINDOW_HOURS (default 24)
+    var PLAN_PRICE = 220;                                  // the Weekly Price-Drop Retainer, per month
+    var ONE_OFF_PRICE = 95;                                // the One-Off Extraction, "from"
+
+    // A preset only fills the address box. The server owns the selectors; a pasted address is detected automatically.
     var PRESETS = {
       ecommerce: { url: 'https://books.toscrape.com/' },
       dynamic_js: { url: 'https://quotes.toscrape.com/js/' }
     };
-    var TRIAL_LIMIT = 3;
-    var TRIAL_KEY = 'webtrack_trials_used';
 
     var $ = function (id) { return document.getElementById(id); };
     var form = $('extract-form');
     var urlInput = $('f-url');
     var activePreset = null;
+    var scheme = 'https';
     var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // ---------- Address box: the https:// chip and the pasted text never repeat each other ----------
+    function splitScheme(raw) {
+      var m = /^\s*(https?):\/\/(.*)$/i.exec(raw || '');
+      return m ? { scheme: m[1].toLowerCase(), rest: m[2] } : null;
+    }
+    function syncClearButton() { $('url-clear').hidden = !urlInput.value.trim(); }
+    function setUrl(full) {
+      var parts = splitScheme(full);
+      scheme = parts ? parts.scheme : 'https';
+      urlInput.value = parts ? parts.rest : (full || '');
+      $('url-scheme').textContent = scheme + '://';
+      syncClearButton();
+    }
+    function currentUrl() {
+      var v = urlInput.value.trim();
+      if (!v) return '';
+      return splitScheme(v) ? v : scheme + '://' + v.replace(/^\/+/, '');
+    }
 
     function markPreset(key) {
       document.querySelectorAll('.preset-pill').forEach(function (btn) {
@@ -1149,51 +1235,63 @@
         btn.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
     }
-    function syncClearButton() {
-      var clear = $('url-clear');
-      if (clear) clear.hidden = !urlInput.value.trim();
-    }
     function selectPreset(key) {
       var p = PRESETS[key];
       if (!p) return;
       activePreset = key;
-      urlInput.value = p.url;
+      setUrl(p.url);
       markPreset(key);
       urlInput.classList.remove('url-flash');
       void urlInput.offsetWidth;
       urlInput.classList.add('url-flash');
-      syncClearButton();
       hideBanner();
+      hideFallback();
     }
     document.querySelectorAll('.preset-pill').forEach(function (btn) {
       btn.addEventListener('click', function () { selectPreset(btn.getAttribute('data-preset')); });
     });
     urlInput.addEventListener('input', function () {
-      if (activePreset && urlInput.value.trim() !== PRESETS[activePreset].url) {
+      if (splitScheme(urlInput.value)) setUrl(urlInput.value);          // a pasted https://… moves into the chip
+      if (activePreset && currentUrl() !== PRESETS[activePreset].url) { // typing a new address ends the preset
         activePreset = null;
         markPreset(null);
       }
       syncClearButton();
     });
     $('url-clear').addEventListener('click', function () {
-      urlInput.value = '';
       activePreset = null;
       markPreset(null);
-      syncClearButton();
+      setUrl('');
       urlInput.focus();
       hideBanner();
     });
 
     // ---------- Demo trials (3 free runs per visitor; the server is the authority) ----------
-    var memoryUsed = 0;
+    var memory = { used: 0, since: 0 };
+    function expired(since) { return !!since && (Date.now() - since > TRIAL_WINDOW_MS); }
+    function readStored() {
+      try {
+        return { used: parseInt(localStorage.getItem(TRIAL_KEY), 10) || 0,
+                 since: parseInt(localStorage.getItem(TRIAL_SINCE_KEY), 10) || 0 };
+      } catch (e) { return { used: 0, since: 0 }; }
+    }
+    function clearStored() {
+      try { localStorage.removeItem(TRIAL_KEY); localStorage.removeItem(TRIAL_SINCE_KEY); } catch (e) { /* storage blocked */ }
+    }
     function trialsUsed() {
-      var stored = 0;
-      try { stored = parseInt(localStorage.getItem(TRIAL_KEY), 10) || 0; } catch (e) { stored = 0; }
-      return Math.min(TRIAL_LIMIT, Math.max(memoryUsed, stored, 0));
+      var s = readStored();
+      if (expired(s.since)) { clearStored(); s = { used: 0, since: 0 }; }   // the server's 24-hour window has passed
+      if (expired(memory.since)) memory = { used: 0, since: 0 };
+      return Math.min(TRIAL_LIMIT, Math.max(s.used, memory.used, 0));
     }
     function setTrialsUsed(n) {
-      memoryUsed = Math.min(TRIAL_LIMIT, Math.max(0, n));
-      try { localStorage.setItem(TRIAL_KEY, String(memoryUsed)); } catch (e) { /* storage blocked: memory still counts */ }
+      n = Math.min(TRIAL_LIMIT, Math.max(0, n));
+      var since = n === 0 ? 0 : (memory.since || readStored().since || Date.now());
+      memory = { used: n, since: since };
+      try {
+        localStorage.setItem(TRIAL_KEY, String(n));
+        if (since) localStorage.setItem(TRIAL_SINCE_KEY, String(since)); else localStorage.removeItem(TRIAL_SINCE_KEY);
+      } catch (e) { /* storage blocked: memory still counts */ }
     }
     function trialsLeft() { return TRIAL_LIMIT - trialsUsed(); }
     function idleLabel() { return trialsLeft() > 0 ? '▶ Run Live Extraction' : 'Unlock Unlimited Runs — View Plans ↓'; }
@@ -1207,6 +1305,7 @@
       if (typeof remaining === 'number') setTrialsUsed(TRIAL_LIMIT - remaining);
       renderTrials();
     }
+    function noteCountedAttempt() { setTrialsUsed(trialsUsed() + 1); renderTrials(); }   // the server counts failed runs too
     function scrollToPricing() {
       var el = $('pricing');
       if (el) el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
@@ -1275,7 +1374,7 @@
         statusEl.dataset.state = 'error';
       }
     }
-    function clearTimers() { timers.forEach(clearTimeout); timers = []; bar.classList.remove('is-complete'); }
+    function clearTimers() { timers.forEach(clearTimeout); timers = []; }
 
     var runBtn = $('run-btn');
     function setBusy(busy) {
@@ -1287,35 +1386,47 @@
       runBtn.classList.toggle('is-loading', busy);
     }
 
+    // ---------- Custom site / firewall card (HTTP 403 and 422) ----------
+    function monitorPanel() { return document.querySelector('.sandbox-monitor .sandbox-panel-inner'); }
     function showFallback(url, status) {
-      var mainPanel = document.querySelector('.sandbox-monitor .sandbox-panel-inner');
       var card = $('fallback-card');
-      var subject = 'Free sample workbook request — WebTrack';
-      var body = 'Hello WebTrack,\n\nPlease prepare a free sample .xlsx for this target URL: ' + url + '\n\nThe demo returned HTTP ' + status + '.\n\nThank you.';
-      $('fallback-mail').href = 'mailto:hello@webtrack.io?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
-      mainPanel.hidden = true;
+      $('fallback-url').textContent = url || '—';
+      $('fallback-url').title = url || '';
+      $('fallback-mail').href = 'mailto:' + CONTACT_EMAIL +
+        '?subject=WebTrack%20Free%20Sample%20Request&body=Target%20URL:%20' + encodeURIComponent(url || '');
+      $('fallback-why').textContent = status === 403
+        ? 'This site refused our demo server (HTTP 403). That usually means a firewall that blocks cloud visitors.'
+        : 'We could not find a clear list of items on this page. It may use a custom layout or need a login.';
+      monitorPanel().hidden = true;
       card.hidden = false;
-      card.classList.add('is-visible');
-      $('progress-status').textContent = status === 403 ? 'Protected' : 'Custom layout';
-      $('progress-status').dataset.state = 'error';
+      statusEl.textContent = status === 403 ? 'Protected' : 'Custom layout';
+      statusEl.dataset.state = 'error';
+      try { $('fallback-title').focus({ preventScroll: true }); } catch (e) { /* older browsers */ }
+      if (window.matchMedia('(max-width: 1023px)').matches) card.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'nearest' });
+    }
+    function hideFallback() {
+      var card = $('fallback-card');
+      if (card.hidden) return;
+      card.hidden = true;
+      monitorPanel().hidden = false;
     }
     $('fallback-reset').addEventListener('click', function () {
-      $('fallback-card').hidden = true;
-      $('fallback-card').classList.remove('is-visible');
-      document.querySelector('.sandbox-monitor .sandbox-panel-inner').hidden = false;
+      hideFallback();
       statusEl.textContent = 'Idle';
       statusEl.dataset.state = 'idle';
       bar.style.width = '0%';
       $('elapsed-time').textContent = '0.0';
     });
+    $('fallback-upwork').addEventListener('click', function () { /* opens Upwork in a new tab; nothing else to do */ });
 
     // ---------- Submit ----------
     function validate(payload) {
       if (payload.preset) return null;
       try {
         var u = new URL(payload.url);
-        if (!/^https?:$/.test(u.protocol)) return 'Target URL must start with http:// or https://';
-      } catch (e) { return 'Enter a full Target URL, e.g. https://books.toscrape.com/'; }
+        if (!/^https?:$/.test(u.protocol)) return 'The address must start with http:// or https://';
+        if (u.hostname.indexOf('.') === -1 && !/^\[.*\]$/.test(u.hostname)) return 'Enter a full website address, such as books.toscrape.com';
+      } catch (e) { return 'Enter a full website address, such as books.toscrape.com'; }
       return null;
     }
 
@@ -1335,13 +1446,15 @@
         scrollToPricing();
         return;
       }
-      var payload = { url: urlInput.value.trim(), preset: activePreset || null };
+      var url = currentUrl();
+      var payload = activePreset ? { preset: activePreset, url: url } : { url: url };
       var invalid = validate(payload);
-      if (invalid) { showBanner('error', 'Check the form', invalid); return; }
+      if (invalid) { showBanner('error', 'Check the address', invalid); return; }
       run(payload);
     });
 
     function run(payload) {
+      hideFallback();
       setBusy(true);
       startProgress();
       fetch('/api/demo-run', {
@@ -1352,6 +1465,13 @@
         return res.json().catch(function () { return {}; }).then(function (body) { return { res: res, body: body }; });
       }).then(function (r) {
         var res = r.res, body = r.body;
+        // The server sends X-Trials-Remaining on every run it counted (200, 403, 422, 429, ...). When it is there it is
+        // the only source of truth; the local counter below is only a fallback for answers that never reached the limiter.
+        var headerLeft = res.headers.get('X-Trials-Remaining');
+        var serverTold = headerLeft !== null && headerLeft !== '' && !isNaN(Number(headerLeft));
+        if (serverTold) syncTrialsFromServer(Number(headerLeft));
+        // A 422 whose detail is a list is a field-validation message, not an unrecognised page layout.
+        var isFieldError = res.status === 422 && Array.isArray(body.detail);
         if (res.status === 429) {
           var retry = res.headers.get('Retry-After');
           finishProgress(false);
@@ -1366,25 +1486,37 @@
           }
           return;
         }
+        if (res.status !== 413 && res.status !== 404 && res.status !== 405 && !isFieldError && !serverTold && !res.ok) noteCountedAttempt();   // counted by the server
+        if (isFieldError) {
+          finishProgress(false);
+          showBanner('error', 'That address cannot be used', errorText(body) || 'The request could not be checked.');
+          return;
+        }
         if (res.status === 403 || res.status === 422) {
           finishProgress(false);
           showFallback(payload.url, res.status);
-          showBanner('warn', res.status === 403 ? 'Target access is protected' : 'Custom page structure detected', errorText(body) || 'The demo could not safely extract this target. You can request a free sample workbook.');
+          showBanner('warn', res.status === 403 ? 'This site blocks cloud visitors' : 'This page needs a custom setup', errorText(body) || 'The demo could not safely read this site. You can ask for a free sample file.');
           return;
         }
         if (res.status === 400) {
           finishProgress(false);
-          showBanner('error', 'Request could not be validated', errorText(body) || 'The engine could not use that URL.');
+          showBanner('error', 'That address cannot be used', errorText(body) || 'The engine could not use that address.');
           return;
         }
         if (res.status === 404 || res.status === 405) {
           finishProgress(false);
-          showBanner('error', 'Demo endpoint unavailable', 'The server did not expose the expected /api/demo-run endpoint. No sample data has been substituted.');
+          showBanner('error', 'Demo unavailable', 'The server did not answer at /api/demo-run. No sample data has been substituted.');
           return;
         }
-        if (res.status === 502) {
+        if (res.status === 503) {
+          var wait503 = res.headers.get('Retry-After');
           finishProgress(false);
-          showBanner('error', 'Extraction gateway error (502)', errorText(body) || 'The target could not be reached through the extraction gateway. Please retry or request a sample workbook.');
+          showBanner('warn', 'The demo is busy', (errorText(body) || 'All demo browsers are in use.') + (wait503 ? ' Try again in ' + formatRetry(wait503) + '.' : ''));
+          return;
+        }
+        if (res.status === 502 || res.status === 504) {
+          finishProgress(false);
+          showBanner('error', 'The website did not respond (' + res.status + ')', errorText(body) || 'The site could not be reached from the demo server. Please retry, or ask for a free sample file.');
           return;
         }
         if (!res.ok) {
@@ -1392,10 +1524,11 @@
           showBanner('error', 'Extraction failed (' + res.status + ')', errorText(body) || 'The engine hit an unexpected error. Please retry.');
           return;
         }
+        if (serverTold && typeof body.trials_remaining !== 'number') body.trials_remaining = Number(headerLeft);
         completeRun(body, false);
       }).catch(function () {
         finishProgress(false);
-        showBanner('error', 'Could not reach WebTrack', 'The API request failed before a response was received. Check that the FastAPI server is running and try again.');
+        showBanner('error', 'Could not reach WebTrack', 'The request failed before an answer came back. Check your connection and try again.');
       }).then(function () { setBusy(false); });
     }
 
@@ -1408,13 +1541,13 @@
     function formatRetry(v) {
       var n = parseInt(v, 10);
       if (isNaN(n)) return v;
-      return n >= 60 ? Math.ceil(n / 60) + ' min' : n + 's';
+      return n >= 3600 ? Math.ceil(n / 3600) + ' h' : n >= 60 ? Math.ceil(n / 60) + ' min' : n + 's';
     }
 
     // ---------- Results ----------
     function normalize(data) {
       var s = data.stats || data.kpis || data.summary || data;
-      var rows = data.rows || data.items || data.records || data.preview || [];
+      var rows = data.records || data.rows || data.items || data.preview || [];
       var total = num(s.total_items, s.total_found, s.total, rows.length);
       var valid = num(s.valid_records, s.valid, s.cleaned, rows.length);
       return {
@@ -1422,7 +1555,7 @@
         total: total,
         valid: valid,
         quarantined: num(s.quarantined, s.skipped, s.quarantined_skipped, Math.max(total - valid, 0)),
-        duration: num(s.duration_s, s.duration, s.run_duration, startedAt ? (performance.now() - startedAt) / 1000 : 0),
+        duration: num(s.duration_s, s.duration, s.run_duration, data.duration_seconds, startedAt ? (performance.now() - startedAt) / 1000 : 0),
         rows: rows,
         detected: data.detected_selectors || null,
         downloads: data.downloads || null,
@@ -1436,9 +1569,9 @@
       var elapsed = performance.now() - startedAt;
       if (!isSample) {
         if (d.trialsRemaining !== null) syncTrialsFromServer(d.trialsRemaining);
-        else { setTrialsUsed(trialsUsed() + 1); renderTrials(); }
+        else noteCountedAttempt();
       }
-      // Let the progress read as finished before the dashboard appears.
+      // Let the progress read as finished before the results appear.
       setTimeout(function () {
         finishProgress(true);
         renderResults(d, isSample);
@@ -1463,8 +1596,8 @@
       $('dl-csv').href = downloads.csv || '/api/download/' + id + '/csv';
       $('dl-json').href = downloads.json || '/api/download/' + id + '/json';
 
-      var anyNumeric = d.rows.some(function (r) { return parsePrice(r.price) !== null; });
-      $('value-col').textContent = anyNumeric ? 'Price' : 'Value';
+      var anyNumeric = d.rows.some(function (r) { return typeof r.price === 'number' || (r.price !== null && r.price !== undefined && parsePrice(r.price) !== null); });
+      $('value-col').textContent = (d.detected && d.detected.value_is_price === false) ? 'Value' : (anyNumeric ? 'Price' : 'Value');
       $('table-count').textContent = d.rows.length + ' rows · ' + d.valid.toLocaleString() + ' valid · ' + d.quarantined.toLocaleString() + ' quarantined';
       renderDetected(d.detected);
 
@@ -1494,16 +1627,19 @@
     }
 
     // ---------- Auto-detected structure (selectors come from the page, so they are only ever shown as text) ----------
-    var MODE_LABELS = { auto_dom: 'Auto-Detected', json_ld: 'JSON-LD', preset: 'Preset', manual: 'Manual' };
+    var MODE_LABELS = {
+      json_ld: 'Structured data', next_data: 'Page data (Next.js)', auto_dom: 'Page layout', auto_table: 'Table rows',
+      url_cluster: 'Link pattern', preset: 'Preset', manual: 'Manual'
+    };
     function clearDetected() {
-      ['det-source', 'det-item', 'det-title', 'det-price', 'det-mode'].forEach(function (id) { $(id).textContent = '\u2014'; $(id).removeAttribute('title'); });
+      ['det-source', 'det-item', 'det-title', 'det-price', 'det-mode'].forEach(function (id) { $(id).textContent = '—'; $(id).removeAttribute('title'); });
       $('det-price-label').textContent = 'Price / Value';
       $('det-js').textContent = 'Waiting for a run';
     }
     function renderDetected(det) {
       if (!det) { clearDetected(); return; }
-      var put = function (id, value) { $(id).textContent = value || '\u2014'; $(id).title = value || ''; };
-      put('det-source', MODE_LABELS[det.source] || det.source || det.source_type || (det.javascript_rendered ? 'JavaScript rendered' : 'HTML / DOM'));
+      var put = function (id, value) { $(id).textContent = value || '—'; $(id).title = value || ''; };
+      put('det-source', det.source || '');
       put('det-item', det.item_selector);
       put('det-title', det.title_selector);
       put('det-price', det.price_selector);
@@ -1517,7 +1653,7 @@
       if (v === null || v === undefined) return null;
       if (typeof v === 'number') return v;
       var m = String(v).replace(/,/g, '').match(/-?\d+(\.\d+)?/);
-      return m && /[£$€¥]|^\s*-?\d/.test(String(v)) ? parseFloat(m[0]) : null;
+      return m && /[£$€¥₹₦]|^\s*-?\d/.test(String(v)) ? parseFloat(m[0]) : null;
     }
     var CURRENCY_SYMBOLS = { GBP: '£', USD: '$', EUR: '€', JPY: '¥', INR: '₹', NGN: '₦' };
     function priceCell(r) {
@@ -1553,52 +1689,39 @@
         price_increase: ['Increase', 'border-red-500/30 text-red-300'],
         new: ['New', 'border-pulse/30 text-pulse'],
         unchanged: ['Unchanged', 'border-slate-700 text-mute'],
-        valid: ['Valid', 'border-slate-700 text-mute'],
+        valid: ['Valid', 'border-gain/30 text-gain'],
         quarantined: ['Quarantined', 'border-amber-400/30 text-amber-300']
       };
       var m = map[s] || [s, 'border-slate-700 text-mute'];
-      return '<span class="whitespace-nowrap rounded-full border px-2 py-0.5 text-xs ' + m[1] + '">' + esc(m[0]) + '</span>';
+      return '<span class="whitespace-nowrap rounded-full border px-2 py-0.5 text-xs ' + m[1] + '" title="' + esc(r.reason || '') + '">' + esc(m[0]) + '</span>';
     }
 
-    // ---------- Sample data (used only when the API is unreachable) ----------
+    // ---------- Sample data (only used by the optional preview hook at the bottom) ----------
     function sampleRun(payload) {
       var isQuotes = payload && /quotes/.test(payload.url || '');
       if (isQuotes) {
         return {
-          run_id: 'demo_' + Date.now().toString(36),
-          stats: { total_items: 20, valid_records: 20, quarantined: 0, duration_s: 4.21 },
+          run_id: 'sample_' + Date.now().toString(36),
+          stats: { total_items: 10, valid_records: 10, quarantined: 0, duration_s: 4.21 },
           detected_selectors: { source: 'preset', item_selector: 'div.quote', title_selector: 'span.text', price_selector: 'small.author', value_is_price: false, javascript_rendered: true },
           rows: [
             { title: '“The world as we have created it is a process of our thinking.”', price: 'Albert Einstein', status: 'new' },
             { title: '“It is our choices, Harry, that show what we truly are.”', price: 'J.K. Rowling', status: 'new' },
             { title: '“There are only two ways to live your life.”', price: 'Albert Einstein', status: 'new' },
-            { title: '“The person, be it gentleman or lady, who has not pleasure in a good novel…”', price: 'Jane Austen', status: 'new' },
-            { title: '“Imperfection is beauty, madness is genius.”', price: 'Marilyn Monroe', status: 'new' },
-            { title: '“Try not to become a man of success. Rather become a man of value.”', price: 'Albert Einstein', status: 'new' },
-            { title: '“It is better to be hated for what you are than to be loved for what you are not.”', price: 'André Gide', status: 'new' },
-            { title: '“I have not failed. I\'ve just found 10,000 ways that won\'t work.”', price: 'Thomas A. Edison', status: 'new' },
-            { title: '“A woman is like a tea bag; you never know how strong it is until it\'s in hot water.”', price: 'Eleanor Roosevelt', status: 'new' },
-            { title: '“A day without sunshine is like, you know, night.”', price: 'Steve Martin', status: 'new' }
+            { title: '“Imperfection is beauty, madness is genius.”', price: 'Marilyn Monroe', status: 'new' }
           ]
         };
       }
       return {
-        run_id: 'demo_' + Date.now().toString(36),
-        stats: { total_items: 40, valid_records: 38, quarantined: 2, duration_s: 6.84 },
+        run_id: 'sample_' + Date.now().toString(36),
+        stats: { total_items: 12, valid_records: 12, quarantined: 0, duration_s: 6.84 },
         detected_selectors: { source: 'auto_dom', item_selector: 'article.product_pod', title_selector: 'h3 a', price_selector: 'p.price_color', value_is_price: true, javascript_rendered: false },
         rows: [
           { title: 'A Light in the Attic', price: '£41.42', previous_price: '£51.77', status: 'price_drop' },
           { title: 'Starving Hearts (Triangular Trade Trilogy, #1)', price: '£13.99', previous_price: '£15.99', status: 'price_drop' },
-          { title: 'The Dirty Little Secrets of Getting Your Dream Job', price: '£33.34', previous_price: '£37.04', status: 'price_drop' },
           { title: 'Sharp Objects', price: '£47.82', previous_price: '£44.20', status: 'price_increase' },
           { title: 'Sapiens: A Brief History of Humankind', price: '£54.23', status: 'new' },
-          { title: 'The Boys in the Boat', price: '£22.60', status: 'new' },
-          { title: 'Tipping the Velvet', price: '£53.74', previous_price: '£53.74', status: 'unchanged' },
-          { title: 'Soumission', price: '£50.10', previous_price: '£50.10', status: 'unchanged' },
-          { title: 'The Requiem Red', price: '£22.65', previous_price: '£22.65', status: 'unchanged' },
-          { title: 'The Coming Woman: A Novel Based on the Life of Victoria Woodhull', price: '£17.93', previous_price: '£17.93', status: 'unchanged' },
-          { title: 'The Black Maria', price: '£52.15', previous_price: '£52.15', status: 'unchanged' },
-          { title: 'Shakespeare\'s Sonnets', price: '£20.66', previous_price: '£20.66', status: 'unchanged' }
+          { title: 'Tipping the Velvet', price: '£53.74', previous_price: '£53.74', status: 'unchanged' }
         ]
       };
     }
@@ -1611,6 +1734,7 @@
       'Quarantine': [['Row', 'Field', 'Raw value', 'Reason'], ['17', 'price', '£', 'Unparseable currency'], ['33', 'title', '', 'Empty required field']]
     };
     var modal = $('excel-modal');
+    var modalOpener = null;
     function renderExcelTab(name) {
       var data = EXCEL_TABS[name];
       var html = '<thead><tr class="bg-obsidian text-mute">' + data[0].map(function (h) { return '<th class="border-b border-r border-slate-800 px-4 py-2.5 font-medium">' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>';
@@ -1624,6 +1748,7 @@
       $('excel-tabs').querySelectorAll('button').forEach(function (b) {
         var on = b.textContent === name;
         b.className = 'btn whitespace-nowrap px-4 py-2.5 text-xs font-medium ' + (on ? 'bg-panel text-gain' : 'text-mute hover:text-ink');
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
     }
     Object.keys(EXCEL_TABS).forEach(function (name) {
@@ -1632,12 +1757,78 @@
       b.addEventListener('click', function () { renderExcelTab(name); });
       $('excel-tabs').appendChild(b);
     });
-    function openModal() { renderExcelTab('Summary'); modal.classList.remove('hidden'); modal.classList.add('flex'); $('excel-close').focus(); }
-    function closeModal() { modal.classList.add('hidden'); modal.classList.remove('flex'); }
+    function openModal() { modalOpener = document.activeElement; renderExcelTab('Summary'); modal.classList.remove('hidden'); modal.classList.add('flex'); $('excel-close').focus(); }
+    function closeModal() {
+      if (modal.classList.contains('hidden')) return;
+      modal.classList.add('hidden'); modal.classList.remove('flex');
+      if (modalOpener && modalOpener.focus) modalOpener.focus();
+    }
     $('sample-excel-btn').addEventListener('click', openModal);
     $('excel-close').addEventListener('click', closeModal);
     modal.addEventListener('click', function (e) { if (e.target === modal) closeModal(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeModal(); });
+
+    // ---------- Savings calculator (plain numbers, no sign-up) ----------
+    var roiHours = $('roi-hours'), roiRate = $('roi-rate');
+    var dollars = (typeof Intl !== 'undefined' && Intl.NumberFormat)
+      ? new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
+      : { format: function (n) { return '$' + Math.round(n).toLocaleString(); } };
+    function paintRange(el) {
+      var pct = ((Number(el.value) - Number(el.min)) / (Number(el.max) - Number(el.min))) * 100;
+      el.style.setProperty('--pct', pct + '%');
+    }
+    function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+    function updateRoi() {
+      var hours = Number(roiHours.value), rate = Number(roiRate.value);
+      var hoursMonth = Math.round(hours * 4.33);
+      var saved = Math.round(hours * 4.33 * rate);
+      var days = Math.round((hoursMonth / 8) * 10) / 10;
+      paintRange(roiHours); paintRange(roiRate);
+      $('roi-hours-out').textContent = plural(hours, 'hour', 'hours') + ' a week';
+      $('roi-rate-out').textContent = dollars.format(rate) + ' an hour';
+      $('roi-money').textContent = dollars.format(saved);
+      $('roi-hand').textContent = dollars.format(saved);
+      $('roi-time').textContent = 'That is about ' + plural(hoursMonth, 'hour', 'hours') + ' (' + (days >= 1 ? plural(days, 'working day', 'working days') : 'less than a working day') + ') back every month.';
+      var top = Math.max(saved, PLAN_PRICE, 1);
+      $('roi-bar-hand').style.width = Math.max(3, Math.round((saved / top) * 100)) + '%';
+      $('roi-bar-plan').style.width = Math.max(3, Math.round((PLAN_PRICE / top) * 100)) + '%';
+      var net = saved - PLAN_PRICE;
+      $('roi-verdict').textContent = net > 0
+        ? 'After paying for the ' + dollars.format(PLAN_PRICE) + ' plan, you would keep about ' + dollars.format(net) + ' every month.'
+        : 'At these numbers the ' + dollars.format(PLAN_PRICE) + ' plan costs more than the time it saves. A one-off job from ' + dollars.format(ONE_OFF_PRICE) + ' may suit you better.';
+      $('roi-verdict').dataset.tone = net > 0 ? 'good' : 'neutral';
+      $('roi-cta').href = 'mailto:' + CONTACT_EMAIL + '?subject=' + encodeURIComponent('Free sample and savings estimate') +
+        '&body=' + encodeURIComponent('I spend about ' + plural(hours, 'hour', 'hours') + ' a week copying data by hand (an hour of my time is worth about ' + dollars.format(rate) + ').\n\nThe website I would like help with: ');
+    }
+    roiHours.addEventListener('input', updateRoi);
+    roiRate.addEventListener('input', updateRoi);
+    updateRoi();
+
+    // ---------- Picture and video slots: a real file replaces the drawing when it exists ----------
+    document.querySelectorAll('.media-slot').forEach(function (slot) {
+      var src = slot.getAttribute('data-src');
+      var video = slot.getAttribute('data-video');
+      var alt = slot.getAttribute('data-alt') || '';
+      if (video) {
+        var v = document.createElement('video');
+        v.controls = true; v.playsInline = true; v.preload = 'metadata'; v.hidden = true;
+        v.setAttribute('aria-label', alt);
+        if (src) v.poster = src;
+        v.addEventListener('loadedmetadata', function () { v.hidden = false; slot.classList.add('has-media'); }, { once: true });
+        v.addEventListener('error', function () { if (v.parentNode) v.parentNode.removeChild(v); }, { once: true });
+        v.src = video;
+        slot.appendChild(v);
+      } else if (src) {
+        var img = new Image();
+        img.alt = alt; img.loading = 'lazy'; img.decoding = 'async';
+        img.addEventListener('load', function () { slot.appendChild(img); slot.classList.add('has-media'); }, { once: true });
+        img.src = src;
+      }
+    });
+
+    // ---------- Footer year ----------
+    var yearEl = $('year');
+    if (yearEl) yearEl.textContent = String(new Date().getFullYear());
 
     // ---------- Init ----------
     selectPreset('ecommerce');
@@ -1648,6 +1839,7 @@
     var previewState = window.__SP_PREVIEW_STATE;
     if (previewState === 'results') { startedAt = performance.now() - 5000; completeRun(sampleRun(PRESETS.ecommerce), true); }
     if (previewState === 'rate-limited') { showBanner('warn', 'All 3 free demo trials have been used', 'Choose a plan below to run unlimited extractions.'); }
+    if (previewState === 'blocked') { showFallback('https://example.com/shop', 403); }
     if (previewState === 'validation-error') { showBanner('error', 'No items found on that page', 'Could not find a repeating list of items on that page.'); }
   })();
   </script>

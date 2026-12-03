@@ -6,12 +6,22 @@ Secure web wrapper for the live demo.
 Endpoints
     GET  /                          the dashboard (templates/index.html)
     GET  /health                    liveness probe
-    POST /api/demo-run              run one capped demo extraction, return stats + records + download links
+    POST /api/demo-run              run one capped demo extraction, return items + counts + download links
     GET  /api/download/{id}/{fmt}   stream the xlsx / csv / json produced by a run
 
 A visitor never types a CSS selector. They click a preset or paste one URL; when no selectors are sent the server
 looks at the page and finds the repeating items, their titles and their prices by itself
-(`auto_detect_selectors`: embedded JSON-LD first, then repeating-card clustering with BeautifulSoup).
+(`auto_detect_selectors`), trying four layers in order until at least three items turn up:
+    1. embedded data: JSON-LD (Product, JobPosting, RealEstateListing, Vehicle, ItemList) and Next.js __NEXT_DATA__
+    2. repeating containers (div, article, li) and table rows, with zebra and column classes normalised away
+    3. links that share a URL pattern, walked up to the card around them
+    4. the same three layers once more on the page as rendered with JavaScript (DEMO_AUTO_JS_FALLBACK)
+
+Answers a client should expect from POST /api/demo-run: 200 with the items; 400 for a bad request or unsafe URL;
+403 when the target site's firewall refuses this server; 422 when no repeating list is recognised; 429 when the
+visitor's 3 free trials are used (or the server is busy); 502 when the target answers with an error;
+503 / 504 when the demo is busy or the target is slow. A 403 or 422 is a normal outcome for some sites, not a
+failure of the demo: the dashboard turns both into a "request a free sample" card.
 
 Safety rules enforced here (every one of them is covered by tests/test_web_ui.py):
     * a demo run never visits more than MAX_PAGES (2) pages, whatever the request says;
@@ -21,6 +31,10 @@ Safety rules enforced here (every one of them is covered by tests/test_web_ui.py
       including redirects, with the same rules;
     * run ids are strict UUID4 values, and files are only served from inside the runs folder;
     * scraped text is untrusted, so spreadsheet cells that could be read as formulas are neutralised.
+
+Optional DEMO_PROXY_URL (http, https or socks5) sends the demo browser through one approved network exit point,
+for example a regional one. The credentials stay out of logs and responses (they are masked). A 403 is never
+retried through another route: the visitor is told, and the site owner's decision stands.
 
 The in-memory limiter keeps its counts inside one process, so run exactly ONE worker (the Dockerfile does).
 """
@@ -46,14 +60,15 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from openpyxl import Workbook
 from openpyxl.styles import Font
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from src.healer import extract_jsonld_blocks, find_products, flatten_product
+from src.browser import mask_proxy, playwright_proxy
+from src.healer import extract_jsonld_blocks, find_block_marker, flatten_product
 
 logger = logging.getLogger("web_ui")
 
@@ -84,6 +99,14 @@ ENABLE_PAGE_JS = os.environ.get("DEMO_ENABLE_JS", "0") == "1"
 # scripts on (many catalogs are built in the browser). Set DEMO_AUTO_JS_FALLBACK=0 to forbid that second try.
 AUTO_JS_FALLBACK = os.environ.get("DEMO_AUTO_JS_FALLBACK", "1") == "1"
 
+# Optional egress proxy for the demo browser. Read at call time from this module variable so it can be set from
+# the environment (Render, Docker) without a code change. Never logged or returned unmasked.
+DEMO_PROXY_URL = os.getenv("DEMO_PROXY_URL", "").strip()
+TRIALS_HEADER = "X-Trials-Remaining"
+FIREWALL_MESSAGE = (
+    "The target site's firewall refused this demo server (HTTP 403 or a verification page). Public demos run from "
+    "a shared cloud address without custom session rules, so some sites cannot be read here.")
+
 RUNS_ROOT = Path(os.environ.get("WEB_RUNS_DIR", "/tmp/web_runs"))
 RUN_TTL_SECONDS = 3600
 MAX_STORED_RUNS = 200
@@ -96,7 +119,7 @@ RUN_DEADLINE_S = 45
 MAX_URL_LENGTH = 2048
 MAX_SELECTOR_LENGTH = 300
 MAX_TITLE_LENGTH = 300
-MAX_PRICE = 10_000_000.0
+MAX_PRICE = 10_000_000_000.0                     # real-estate and vehicle prices run into the tens of millions
 MAX_BODY_BYTES = 16 * 1024
 USER_AGENT = "ExtractionDemo/1.0 (public demo; max 2 pages per run)"
 
@@ -324,13 +347,14 @@ def enforce_rate_limit(ip: str) -> int:
     Returns how many free trials the visitor has left after this one."""
     allowed, retry = ip_limiter.hit(ip)
     if not allowed:
-        raise HTTPException(status_code=429, detail=TRIALS_EXHAUSTED_MESSAGE, headers={"Retry-After": str(retry)})
+        raise HTTPException(status_code=429, detail=TRIALS_EXHAUSTED_MESSAGE,
+                            headers={"Retry-After": str(retry), TRIALS_HEADER: "0"})
     allowed, retry = global_limiter.hit("all")
     if not allowed:
         raise HTTPException(
             status_code=429,
             detail="The demo is very busy right now. Please try again later.",
-            headers={"Retry-After": str(retry)},
+            headers={"Retry-After": str(retry), TRIALS_HEADER: str(max(0, MAX_DEMO_TRIALS - ip_limiter.used(ip)))},
         )
     return max(0, MAX_DEMO_TRIALS - ip_limiter.used(ip))
 
@@ -430,7 +454,7 @@ class ExtractionSpec:
     enable_js: bool = False
     value_is_price: bool = True
     next_selector: Optional[str] = None
-    source: str = "manual"                          # preset | manual | auto_dom | json_ld
+    source: str = "manual"                          # preset | manual | json_ld | next_data | auto_dom | auto_table | url_cluster
 
     @property
     def needs_detection(self) -> bool:
@@ -565,10 +589,55 @@ def _load_playwright():
     return sync_playwright, PlaywrightError, PlaywrightTimeout
 
 
+_PROXY_SCHEMES = frozenset({"http", "https", "socks5", "socks5h"})
+
+
+def _proxy_settings() -> Optional[dict]:
+    """The DEMO_PROXY_URL as Playwright's proxy dict (credentials as separate fields), or None when it is unset
+    or not a usable proxy URL (then it is ignored with a masked warning, never a crash)."""
+    raw = (DEMO_PROXY_URL or "").strip()
+    if not raw:
+        return None
+    try:
+        parts = urlsplit(raw)
+        usable = (parts.scheme.lower() in _PROXY_SCHEMES and bool(parts.hostname)
+                  and not _CONTROL_OR_SPACE.search(raw))
+        if usable:
+            parts.port                                  # a malformed port raises ValueError
+    except ValueError:
+        usable = False
+    if not usable:
+        logger.warning("DEMO_PROXY_URL is set but is not a valid proxy URL; ignoring it (%s)", mask_proxy(raw))
+        return None
+    return playwright_proxy(raw)
+
+
+def _mask_secrets(text: Any) -> str:
+    """Remove the proxy URL and its credentials from text that is about to be logged."""
+    cleaned = str(text)
+    raw = (DEMO_PROXY_URL or "").strip()
+    if raw:
+        cleaned = cleaned.replace(raw, mask_proxy(raw))
+        parts = urlsplit(raw)
+        for secret in (parts.username, parts.password):
+            if secret and len(secret) >= 4:
+                cleaned = cleaned.replace(secret, "***")
+    return cleaned
+
+
+def _first_line(exc: BaseException) -> str:
+    text = str(exc)
+    return _mask_secrets(text.splitlines()[0] if text else type(exc).__name__)
+
+
 def _new_page(playwright, enable_js: bool):
     """A headless Chromium page behind the request guard. The caller must close the returned browser."""
-    browser = playwright.chromium.launch(
-        headless=True, args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"])
+    launch_options: Dict[str, Any] = {
+        "headless": True, "args": ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]}
+    proxy = _proxy_settings()
+    if proxy is not None:
+        launch_options["proxy"] = proxy
+    browser = playwright.chromium.launch(**launch_options)
     try:
         context = browser.new_context(
             user_agent=USER_AGENT, java_script_enabled=enable_js, accept_downloads=False,
@@ -584,9 +653,21 @@ def _new_page(playwright, enable_js: bool):
 
 
 def _check_response(response) -> None:
+    if response is not None and response.status in (401, 403):
+        raise DemoRunError(403, FIREWALL_MESSAGE)
     if response is None or response.status >= 400:
         status = "no response" if response is None else f"HTTP {response.status}"
         raise DemoRunError(502, f"The target site did not return a usable page ({status}).")
+
+
+def _page_title(html: str) -> str:
+    match = re.search(r"<title[^>]*>(.*?)</title>", html or "", re.IGNORECASE | re.DOTALL)
+    return _WHITESPACE.sub(" ", match.group(1)).strip() if match else ""
+
+
+def _looks_blocked(html: str) -> bool:
+    """True when a page that yielded no items is a verification or access-denied page, not an empty catalog."""
+    return find_block_marker(_page_title(html), html, items_found=0) is not None
 
 
 def fetch_page_html(url: str, enable_js: bool) -> str:
@@ -599,6 +680,8 @@ def fetch_page_html(url: str, enable_js: bool) -> str:
                 _check_response(page.goto(url, wait_until="domcontentloaded"))
                 if enable_js:
                     with suppress(PlaywrightTimeout):
+                        page.wait_for_selector("body", timeout=JS_SETTLE_MS)
+                    with suppress(PlaywrightTimeout):
                         page.wait_for_load_state("networkidle", timeout=JS_SETTLE_MS)
                 return page.content()[:MAX_HTML_CHARS]
             finally:
@@ -608,7 +691,7 @@ def fetch_page_html(url: str, enable_js: bool) -> str:
     except PlaywrightTimeout as exc:
         raise DemoRunError(504, "The target site took too long to respond.") from exc
     except PlaywrightError as exc:
-        logger.warning("Browser error while reading a page: %s", str(exc).splitlines()[0] if str(exc) else exc)
+        logger.warning("Browser error while reading a page: %s", _first_line(exc))
         raise DemoRunError(502, "The target site could not be loaded.") from exc
 
 
@@ -645,6 +728,9 @@ def extract_items(spec: ExtractionSpec) -> List[RawItem]:
                         if any(hint in str(exc).lower() for hint in _SELECTOR_PROBLEM_HINTS):
                             raise DemoRunError(400, "One of the CSS selectors is not valid.") from exc
                         raise
+                    rows = [r for r in rows if str(r.get("title", "")).strip() or str(r.get("price", "")).strip()]
+                    if not rows and page_number == 1 and _looks_blocked(page.content()[:MAX_HTML_CHARS]):
+                        raise DemoRunError(403, FIREWALL_MESSAGE)
                     items.extend(RawItem(str(r.get("title", "")), str(r.get("price", "")), page_number)
                                  for r in rows)
                     url = _find_next_url(page, spec.next_selector) if page_number < spec.max_pages else None
@@ -655,32 +741,54 @@ def extract_items(spec: ExtractionSpec) -> List[RawItem]:
     except PlaywrightTimeout as exc:
         raise DemoRunError(504, "The target site took too long to respond.") from exc
     except PlaywrightError as exc:
-        logger.warning("Browser error during a demo run: %s", str(exc).splitlines()[0] if str(exc) else exc)
+        logger.warning("Browser error during a demo run: %s", _first_line(exc))
         raise DemoRunError(502, "The target site could not be loaded.") from exc
     return items
 
 
 # ------------------------------------------------------- selector auto-detection
+#
+# Four layers, tried in order until one finds at least _MIN_CARDS items:
+#   1. embedded structured data: JSON-LD (Product, JobPosting, RealEstateListing, Vehicle, ItemList) and the
+#      __NEXT_DATA__ block of Next.js pages          -> source "json_ld" / "next_data"
+#   2. repeating containers (div, article, li) and table rows, after class-name normalisation
+#                                                    -> source "auto_dom" / "auto_table"
+#   3. links that share a URL pattern, walked up to their card -> source "url_cluster"
+#   4. (in resolve_spec) the same three layers again on the page as rendered with JavaScript
 
 _PRICE_RE = re.compile(
     r"(?:[$€£¥₹₦]\s?\d|\d[\d.,\s]*\s?(?:[$€£¥₹₦]|KES|KSh|UGX|TZS)(?![A-Za-z])|"
     r"(?<![A-Za-z])(?:KES|KSh|UGX|TZS|USD|EUR|GBP)\s?\d)", re.IGNORECASE)
 _CLASS_OK = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
-_CHROME_TAGS = ("nav", "header", "footer")           # page furniture: ignored when looking for items
-_ALWAYS_DROP = ("script", "style", "noscript", "svg", "template")
+_CHROME_TAGS = ("nav", "header", "footer", "aside")  # page furniture: ignored when looking for items
+_ALWAYS_DROP = ("script", "style", "noscript", "svg", "template", "select")
 _CARD_TAGS = frozenset({"article", "li", "div", "section", "tr", "figure"})
 _CLASSLESS_CARD_TAGS = frozenset({"article", "li", "tr"})
 _CARD_WORDS = ("product", "item", "card", "quote", "result", "listing", "post", "entry", "tile", "pod")
 _LAYOUT_RE = re.compile(r"^(?:col|row|grid|container|wrapper|span|flex|clearfix|cell|column|gutter)(?:$|[-_])")
-_SECONDARY_WORDS = ("author", "byline", "subtitle", "brand", "artist", "category", "meta", "desc", "summary")
+# Modifier classes that change from one sibling to the next (zebra stripes, first/last, grid columns, counters).
+# They are ignored when elements are grouped, so tr.row.odd and tr.row.even land in the same group.
+_NOISE_CLASS_RE = re.compile(
+    r"^(?:odd|even|alt|zebra|striped|first|last|first-child|last-child|active|selected|current|hover|focus|"
+    r"open|show|item[-_]?\d+|row[-_]?\d+|col[-_].*|cols?[-_]?\d+)$", re.IGNORECASE)
+_SECONDARY_WORDS = ("author", "byline", "subtitle", "brand", "artist", "category", "meta", "desc", "summary",
+                    "company", "employer", "location", "address", "city", "agency", "seller", "make", "model")
 _MIN_CARDS = 3
 _MIN_CARD_TEXT = 20
+_MIN_ROW_TEXT = 10
 _MAX_CARD_TEXT = 1500
 _SAMPLE_CARDS = 12
+_MAX_JSON_NODES = 200_000
+_MAX_JSON_DEPTH = 14
 
 
 def _classes(element) -> List[str]:
     return [c for c in (element.get("class") or []) if _CLASS_OK.match(c)]
+
+
+def _stable_classes(element) -> List[str]:
+    """The classes that identify what an element is, without the ones that merely say which sibling it is."""
+    return [c for c in _classes(element) if not _NOISE_CLASS_RE.match(c)]
 
 
 def _sig_selector(name: str, classes: List[str]) -> str:
@@ -691,32 +799,263 @@ def _text_of(element) -> str:
     return _WHITESPACE.sub(" ", element.get_text(" ", strip=True))
 
 
+# ---- layer 1a: JSON-LD ---------------------------------------------------------------------------------------
+
+_LD_TYPES = frozenset({"product", "jobposting", "realestatelisting", "vehicle", "car", "motorcycle", "offer"})
+_LD_CONTAINER_KEYS = ("@graph", "itemListElement", "item", "mainEntity")
+_LD_SECONDARY_KEYS = ("hiringOrganization", "jobLocation", "address", "location", "brand", "author", "description")
+_TEXT_KEYS = ("name", "text", "value", "title", "@id", "url")
+
+
+def _ld_types(node: dict) -> set:
+    raw = node.get("@type")
+    values = raw if isinstance(raw, list) else [raw]
+    return {str(v).rsplit("/", 1)[-1].rsplit(":", 1)[-1].lower() for v in values if isinstance(v, str) and v}
+
+
+def _ld_nodes(data: Any, depth: int = 0):
+    if depth > 8:
+        return
+    if isinstance(data, list):
+        for entry in data:
+            yield from _ld_nodes(entry, depth + 1)
+    elif isinstance(data, dict):
+        yield data
+        for key in _LD_CONTAINER_KEYS:
+            if key in data:
+                yield from _ld_nodes(data[key], depth + 1)
+
+
+def _json_text(value: Any, limit: int = 140) -> Optional[str]:
+    """A JSON value as short clean text (addresses and organisations become one line), or None."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, str):
+        text = _WHITESPACE.sub(" ", value).strip()
+        return text[:limit] or None
+    if isinstance(value, list):
+        for entry in value:
+            found = _json_text(entry, limit)
+            if found:
+                return found
+        return None
+    if isinstance(value, dict):
+        address = [_json_text(value.get(k), limit) for k in ("streetAddress", "addressLocality", "addressRegion")]
+        address = [a for a in address if a]
+        if address:
+            return ", ".join(address)[:limit]
+        for key in _TEXT_KEYS:
+            found = _json_text(value.get(key), limit)
+            if found:
+                return found
+        nested = value.get("address")
+        return _json_text(nested, limit) if nested is not None else None
+    return None
+
+
+def _ld_salary(node: dict) -> Optional[str]:
+    """A job's salary as text ('USD 50000-70000'), from schema.org baseSalary."""
+    salary = node.get("baseSalary")
+    if not isinstance(salary, dict):
+        return None
+    currency = _json_text(salary.get("currency"))
+    value = salary.get("value")
+    if isinstance(value, dict):
+        low, high = value.get("minValue"), value.get("maxValue")
+        if low is not None and high is not None and low != high:
+            amount = f"{low}-{high}"
+        else:
+            amount = next((str(c) for c in (value.get("value"), low, high) if c is not None), "")
+    elif value is not None:
+        amount = str(value)
+    else:
+        return None
+    amount = amount.strip()
+    if not amount:
+        return None
+    return f"{currency} {amount}" if currency else amount
+
+
+def _ld_record(node: dict, base_url: Optional[str]) -> Optional[Tuple[str, Optional[str], Optional[str]]]:
+    """(title, price_text, other_text) for one structured-data entity, or None if it is not an item."""
+    types = _ld_types(node)
+    is_item = bool(types & _LD_TYPES)
+    if "listitem" in types and not isinstance(node.get("item"), dict) and node.get("name"):
+        is_item = True                                  # a bare list entry: name and link
+    if not is_item:
+        return None
+    if "offer" in types and isinstance(node.get("itemOffered"), dict):
+        node = {**node["itemOffered"], "offers": {k: v for k, v in node.items() if k != "itemOffered"}}
+    title = _json_text(node.get("name")) or _json_text(node.get("title")) or _json_text(node.get("headline"))
+    if not title:
+        return None
+    flat = flatten_product(node, base_url=base_url)
+    price = flat.get("price")
+    if price:
+        currency = flat.get("currency")
+        price = f"{currency} {price}" if currency else price
+    else:
+        price = _ld_salary(node) or (_json_text(node.get("price")) if node.get("price") is not None else None)
+        if price and node.get("priceCurrency"):
+            price = f"{_json_text(node.get('priceCurrency'))} {price}"
+    other = None
+    for key in _LD_SECONDARY_KEYS:
+        other = _json_text(node.get(key))
+        if other:
+            break
+    if not other and "listitem" in types:
+        other = _json_text(node.get("url"))
+    return title, price, other
+
+
 def _detect_json_ld(html: str, base_url: Optional[str]) -> Optional[dict]:
-    """Layer 1: Schema.org Product / ItemList data embedded in the page."""
+    """Layer 1a: Schema.org Product / JobPosting / RealEstateListing / Vehicle / ItemList data in the page."""
     try:
-        products = find_products(extract_jsonld_blocks(html))
+        blocks = extract_jsonld_blocks(html)
+        records, seen = [], set()
+        for node in _ld_nodes(blocks):
+            record = _ld_record(node, base_url)
+            if record is None:
+                continue
+            key = (record[0].lower(), record[1] or record[2] or "")
+            if key not in seen:
+                seen.add(key)
+                records.append(record)
     except Exception:                                   # malformed structured data must never fail a run
         return None
-    raw: List[RawItem] = []
-    for node in products:
-        flat = flatten_product(node, base_url=base_url)
-        title, price = flat.get("name"), flat.get("price")
-        if not title or not price:
-            continue
-        currency = flat.get("currency")
-        raw.append(RawItem(title, f"{currency} {price}" if currency else price, 1))
-    if len(raw) < 2:
+    priced = [r for r in records if r[1]]
+    if len(records) < _MIN_CARDS and not (len(records) == 2 and len(priced) == 2):
         return None
+    value_is_price = len(priced) >= 0.6 * len(records)
+    raw = [RawItem(title, (price or "") if value_is_price else (other or price or ""), 1)
+           for title, price, other in records]
     return {
         "source": "json_ld",
         "item_selector": 'script[type="application/ld+json"]',
         "title_selector": "name",
-        "price_selector": "price",
+        "price_selector": "price" if value_is_price else "description",
         "next_selector": None,
-        "value_is_price": True,
+        "value_is_price": value_is_price,
         "raw_items": raw[:MAX_ITEMS_PER_PAGE],
     }
 
+
+# ---- layer 1b: __NEXT_DATA__ ---------------------------------------------------------------------------------
+
+_NEXT_DATA_RE = re.compile(r"<script\b[^>]*\bid\s*=\s*[\"']?__NEXT_DATA__[\"']?[^>]*>(.*?)</script>",
+                           re.IGNORECASE | re.DOTALL)
+_TITLE_KEYS = ("name", "title", "productName", "product_name", "displayName", "headline", "jobTitle",
+               "job_title", "heading")
+_PRICE_KEYS = ("price", "salePrice", "currentPrice", "priceValue", "listPrice", "formattedPrice", "displayPrice",
+               "priceFormatted", "price_formatted", "pricing", "offers", "amount", "rent", "salary", "cost",
+               "minPrice", "startingPrice")
+_CURRENCY_KEYS = ("currency", "currencyCode", "priceCurrency", "currency_code")
+_PRICE_PART_KEYS = ("formatted", "display", "text", "amount", "value", "price", "current", "min", "from",
+                    "lowPrice")
+_OTHER_KEYS = ("subtitle", "brand", "company", "companyName", "employer", "location", "city", "address",
+               "category", "author", "description", "seller", "make", "model", "type", "url", "slug", "href")
+
+
+def _price_text(value: Any, currency: Optional[str], depth: int = 0) -> Optional[str]:
+    """A price held in JSON as text for the cleaner: '$12.99', 'USD 12.5', or None."""
+    if value is None or isinstance(value, bool) or depth > 3:
+        return None
+    if isinstance(value, (int, float)):
+        return f"{currency} {value}" if currency else str(value)
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        if currency and not _PRICE_RE.search(text) and re.fullmatch(r"[\d.,\s]+", text):
+            return f"{currency} {text}"
+        return text
+    if isinstance(value, list):
+        for entry in value:
+            found = _price_text(entry, currency, depth + 1)
+            if found:
+                return found
+        return None
+    if isinstance(value, dict):
+        inner = next((_json_text(value.get(k)) for k in _CURRENCY_KEYS if value.get(k)), None) or currency
+        for key in _PRICE_PART_KEYS:
+            found = _price_text(value.get(key), inner, depth + 1)
+            if found:
+                return found
+    return None
+
+
+def _record_list_score(dicts: list) -> Optional[Tuple[float, str, Optional[str]]]:
+    """(score, title_key, price_key) if the dicts look like one catalog's records, else None."""
+    counts = {key: sum(1 for d in dicts if isinstance(d.get(key), str) and len(d[key].strip()) >= 2)
+              for key in _TITLE_KEYS}
+    title_key = max(_TITLE_KEYS, key=lambda key: counts[key])
+    if counts[title_key] < max(_MIN_CARDS, int(0.6 * len(dicts) + 0.999)):
+        return None
+    scalars = sum(sum(1 for v in d.values() if isinstance(v, (str, int, float)) and not isinstance(v, bool))
+                  for d in dicts) / len(dicts)
+    price_key = next((key for key in _PRICE_KEYS
+                      if sum(1 for d in dicts if d.get(key) not in (None, "", [], {})) >= 0.5 * len(dicts)), None)
+    if scalars < 3 or (scalars < 4 and price_key is None):
+        return None                                     # menus and filter lists have few fields per entry
+    return len(dicts) * min(scalars, 12) + (60 if price_key else 0), title_key, price_key
+
+
+def _detect_next_data(html: str) -> Optional[dict]:
+    """Layer 1b: the largest list of catalog-like records inside a Next.js page's __NEXT_DATA__ block."""
+    match = _NEXT_DATA_RE.search(html)
+    if match is None:
+        return None
+    try:
+        data = json.loads(match.group(1), strict=False)
+    except (ValueError, RecursionError):                # broken, or nested deeper than the parser allows
+        return None
+    best: Optional[Tuple[float, str, Optional[str], list]] = None
+    stack: List[Tuple[Any, int]] = [(data, 0)]
+    visited = 0
+    while stack and visited < _MAX_JSON_NODES:
+        node, depth = stack.pop()
+        visited += 1
+        children = node if isinstance(node, list) else list(node.values()) if isinstance(node, dict) else []
+        if isinstance(node, list) and len(node) >= _MIN_CARDS:
+            dicts = [x for x in node if isinstance(x, dict)]
+            if len(dicts) >= 0.8 * len(node):
+                scored = _record_list_score(dicts)
+                if scored and (best is None or scored[0] > best[0]):
+                    best = (*scored, dicts)
+        if depth < _MAX_JSON_DEPTH:
+            stack.extend((child, depth + 1) for child in children if isinstance(child, (dict, list)))
+    if best is None:
+        return None
+    _, title_key, price_key, dicts = best
+    rows = []
+    for record in dicts[:MAX_ITEMS_PER_PAGE]:
+        title = _json_text(record.get(title_key)) or next(
+            (_json_text(record.get(k)) for k in _TITLE_KEYS if _json_text(record.get(k))), None)
+        if not title:
+            continue
+        currency = next((_json_text(record.get(k)) for k in _CURRENCY_KEYS if record.get(k)), None)
+        price = _price_text(record.get(price_key), currency) if price_key else None
+        other = next((_json_text(record.get(k)) for k in _OTHER_KEYS if _json_text(record.get(k))), None)
+        rows.append((title, price, other))
+    priced = sum(1 for _, price, _ in rows if price)
+    if len(rows) < _MIN_CARDS:
+        return None
+    value_is_price = priced >= 0.5 * len(rows)
+    return {
+        "source": "next_data",
+        "item_selector": "script#__NEXT_DATA__",
+        "title_selector": title_key,
+        "price_selector": price_key if value_is_price and price_key else "description",
+        "next_selector": None,
+        "value_is_price": value_is_price,
+        "raw_items": [RawItem(title, (price or "") if value_is_price else (other or price or ""), 1)
+                      for title, price, other in rows],
+    }
+
+
+# ---- layer 2: repeating containers and table rows ------------------------------------------------------------
 
 def _strip_chrome(soup) -> None:
     for tag in soup.find_all(_ALWAYS_DROP):
@@ -733,7 +1072,8 @@ def _score_group(name: str, token: Optional[str], elements: list) -> Optional[fl
     texts = [_text_of(e) for e in elements]
     lengths = sorted(len(t) for t in texts)
     median = lengths[len(lengths) // 2]
-    if median < _MIN_CARD_TEXT or median > _MAX_CARD_TEXT:
+    minimum = _MIN_ROW_TEXT if name == "tr" else _MIN_CARD_TEXT
+    if median < minimum or median > _MAX_CARD_TEXT:
         return None
     if sum(1 for t in texts if t) < 0.7 * len(texts):
         return None
@@ -748,21 +1088,39 @@ def _score_group(name: str, token: Optional[str], elements: list) -> Optional[fl
         score -= 4
     if name in ("article", "li"):
         score += 1
+    if name == "tr":
+        score += 2                                      # a table row with several cells is a record
     return score
 
 
-def _find_card_group(soup) -> Optional[Tuple[str, List[Any]]]:
-    """Layer 2: the most card-like set of repeating elements, as (selector, elements)."""
-    groups: Dict[Tuple[str, Optional[str]], list] = {}
+def _table_selector(table) -> str:
+    """A selector for the table a row belongs to ('table#stock', 'table.listing'), or '' if it has no handle."""
+    if table is None:
+        return ""
+    table_id = table.get("id")
+    if isinstance(table_id, str) and _CLASS_OK.match(table_id):
+        return f"table#{table_id}"
+    classes = _stable_classes(table)
+    return _sig_selector("table", classes) if classes else ""
+
+
+def _best_card_group(soup) -> Optional[Tuple[str, List[Any], float]]:
+    """Layer 2: the most card-like set of repeating elements, as (selector, elements, score)."""
+    groups: Dict[Tuple[str, Optional[str], str], list] = {}
     for element in soup.find_all(_CARD_TAGS):
-        classes = _classes(element)
+        table_key = ""
+        if element.name == "tr":
+            if len(element.find_all("td", recursive=False)) < 2:
+                continue                                # header rows (th only) and layout rows are not records
+            table_key = _table_selector(element.find_parent("table"))
+        classes = _stable_classes(element)
         if classes:
             for token in classes:
-                groups.setdefault((element.name, token), []).append(element)
+                groups.setdefault((element.name, token, table_key), []).append(element)
         elif element.name in _CLASSLESS_CARD_TAGS:
-            groups.setdefault((element.name, None), []).append(element)
+            groups.setdefault((element.name, None, table_key), []).append(element)
     best, best_key = None, None
-    for (name, token), elements in groups.items():
+    for (name, token, table_key), elements in groups.items():
         if len(elements) < _MIN_CARDS:
             continue
         score = _score_group(name, token, elements)
@@ -771,17 +1129,26 @@ def _find_card_group(soup) -> Optional[Tuple[str, List[Any]]]:
         depth = len(list(elements[0].parents))
         key = (score, depth)
         if best_key is None or key > best_key:
-            best, best_key = (name, token, elements), key
+            best, best_key = (name, token, table_key, elements, score), key
     if best is None:
         return None
-    name, token, elements = best
+    name, token, table_key, elements, score = best
     if token:
         selector = _sig_selector(name, [token])
+        if table_key:
+            selector = f"{table_key} {selector}"
+    elif table_key:
+        selector = f"{table_key} {name}"
     else:
         parent = elements[0].parent
-        parent_classes = _classes(parent) if parent is not None else []
+        parent_classes = _stable_classes(parent) if parent is not None else []
         selector = f"{_sig_selector(parent.name, parent_classes[:1])} > {name}" if parent_classes else name
-    return selector, elements
+    return selector, elements, score
+
+
+def _find_card_group(soup) -> Optional[Tuple[str, List[Any]]]:
+    found = _best_card_group(soup)
+    return None if found is None else (found[0], found[1])
 
 
 def _coverage(cards: list, found: list) -> bool:
@@ -791,7 +1158,7 @@ def _coverage(cards: list, found: list) -> bool:
 def _leaf_selector(element) -> str:
     """A selector for an element inside a card: tag and classes, or tag and position when it has no class
     (the cells of a table row, for example, are told apart by their position)."""
-    classes = _classes(element)
+    classes = _stable_classes(element)
     if classes:
         return _sig_selector(element.name, classes)
     parent = element.parent
@@ -899,21 +1266,162 @@ def _find_next_selector(soup) -> Optional[str]:
     return None
 
 
+# ---- layer 3: links that share a URL pattern, walked up to their card ---------------------------------------------
+
+def _looks_like_slug(segment: str) -> bool:
+    return any(ch.isdigit() for ch in segment) or "-" in segment or len(segment) > 12
+
+
+def _holds_other_items(node, member: Dict[int, str], own: str) -> bool:
+    """True as soon as `node` contains a link to a different item (stops early: no full scan of big containers)."""
+    for child in node.descendants:                      # lazily, so a huge container is abandoned at once
+        if getattr(child, "name", None) == "a" and child.has_attr("href"):
+            other = member.get(id(child))
+            if other is not None and other != own:
+                return True
+    return False
+
+
+def _card_for_link(anchor, member: Dict[int, str]):
+    """The repeating card around one link: the highest of its next three ancestors that holds only this
+    item's link. A link that wraps its whole card is its own card."""
+    own = member[id(anchor)]
+    best = None
+    node = anchor
+    for _ in range(3):
+        node = node.parent
+        if node is None or node.name in ("body", "html", "[document]"):
+            break
+        if node.name not in _CARD_TAGS:
+            continue
+        if _holds_other_items(node, member, own):
+            break                                       # reached a container that holds several items
+        if len(node.get_text(" ", strip=True)) > _MAX_CARD_TEXT:
+            break
+        best = node
+    if best is not None:
+        return best
+    return anchor if len(_text_of(anchor)) >= _MIN_CARD_TEXT else None
+
+
+def _cluster_cards(anchors: list, canonical: Dict[int, str]):
+    member = {id(a): canonical[id(a)] for a in anchors}
+    if len(set(member.values())) < _MIN_CARDS:
+        return None
+    cards, seen = [], set()
+    for anchor in anchors:
+        card = _card_for_link(anchor, member)
+        if card is not None and id(card) not in seen:
+            seen.add(id(card))
+            cards.append(card)
+    if len(cards) < _MIN_CARDS:
+        return None
+    majority = max({c.name for c in cards}, key=lambda tag: sum(1 for c in cards if c.name == tag))
+    cards = [c for c in cards if c.name == majority]       # one kind of card, not a mixture
+    if len(cards) < _MIN_CARDS:
+        return None
+    score = _score_group(majority, None, cards)
+    return None if score is None else (cards, score)
+
+
+def _card_field(card, selector: Optional[str], prefer_title_attribute: bool = False) -> str:
+    element = None
+    if selector:
+        try:
+            element = card.select_one(selector)
+        except Exception:                               # a selector the parser dislikes is "not found"
+            element = None
+        if element is None and card.name == "a" and selector == "a":
+            element = card
+    if element is None:
+        return ""
+    if prefer_title_attribute:
+        label = element.get("title")
+        if isinstance(label, str) and label.strip():
+            return label.strip()
+    return _text_of(element)
+
+
+def _find_url_cluster(soup, base_url: Optional[str]) -> Optional[dict]:
+    """Layer 3: unclassed grids, listings, jobs and directories. Links whose address shares a structural prefix
+    (/listing/..., /job/..., /car/..., or the same path depth with item-like endings) are grouped, then each
+    link is walked up one to three levels to the card that repeats around it."""
+    base_host = (urlsplit(base_url).hostname or "").lower() if base_url else ""
+    anchors, canonical, segments = [], {}, {}
+    for anchor in soup.find_all("a", href=True):
+        href = (anchor.get("href") or "").strip()
+        if not href or href.startswith("#") or href.lower().startswith(("javascript:", "mailto:", "tel:", "data:")):
+            continue
+        parts = urlsplit(urljoin(base_url, href) if base_url else href)
+        host = (parts.hostname or "").lower()
+        if parts.scheme not in ("", "http", "https") or (base_host and host and host != base_host):
+            continue
+        segs = [s for s in parts.path.split("/") if s]
+        if len(segs) < 2:
+            continue
+        anchors.append(anchor)
+        canonical[id(anchor)] = parts.path.rstrip("/")
+        segments[id(anchor)] = segs
+    groups: Dict[Tuple[str, Any], list] = {}
+    for anchor in anchors:
+        segs = segments[id(anchor)]
+        groups.setdefault(("prefix", segs[0].lower()), []).append(anchor)
+        if _looks_like_slug(segs[-1]):
+            groups.setdefault(("shape", len(segs)), []).append(anchor)
+    best = None
+    for (kind, value), members in groups.items():
+        clustered = _cluster_cards(members, canonical)
+        if clustered is None:
+            continue
+        cards, score = clustered
+        if best is None or (score, kind == "prefix") > (best[0], best[1]):
+            best = (score, kind == "prefix", kind, value, cards)
+    if best is None:
+        return None
+    _, _, kind, value, cards = best
+    sample = cards[:_SAMPLE_CARDS]
+    title_selector = _pick_title(sample) or "a"
+    price_selector, value_is_price = _pick_price(sample, title_selector)
+    price_selector = price_selector or title_selector
+    rows = []
+    for card in cards[:MAX_ITEMS_PER_PAGE]:
+        title = _card_field(card, title_selector, prefer_title_attribute=True)
+        if not title:
+            first_link = card if card.name == "a" else card.find("a", href=True)
+            title = _text_of(first_link) if first_link is not None else ""
+        rows.append(RawItem(title, _card_field(card, price_selector), 1))
+    return {
+        "source": "url_cluster",
+        "item_selector": f'a[href*="/{value}/"]' if kind == "prefix" else "a[href]",
+        "title_selector": title_selector,
+        "price_selector": price_selector,
+        "next_selector": None,
+        "value_is_price": value_is_price,
+        "raw_items": rows,
+    }
+
+
 def auto_detect_selectors(html: str, base_url: Optional[str] = None) -> Optional[dict]:
     """Find the repeating items on a page without being told where they are.
 
     Returns None when nothing item-like is found, otherwise a dict with:
-      source          "json_ld" (read from embedded structured data) or "auto_dom" (found in the page layout)
+      source          "json_ld" | "next_data" (read from embedded data), "auto_dom" | "auto_table" (found in the
+                      page layout), or "url_cluster" (found through the links' address pattern)
       item_selector, title_selector, price_selector, next_selector
-      value_is_price  False when the second field is plain text (an author, a subtitle) instead of a price
-      raw_items       only for json_ld: the records themselves
+      value_is_price  False when the second field is plain text (an author, a company) instead of a price
+      raw_items       for json_ld, next_data and url_cluster: the records themselves
     """
     if not html or not html.strip():
         return None
     html = html[:MAX_HTML_CHARS]
-    structured = _detect_json_ld(html, base_url)
-    if structured is not None:
-        return structured
+    for detector in (lambda: _detect_json_ld(html, base_url), lambda: _detect_next_data(html)):
+        try:
+            structured = detector()
+        except Exception:                               # embedded data must never fail a run
+            logger.exception("Reading embedded data failed")
+            structured = None
+        if structured is not None:
+            return structured
     try:
         from bs4 import BeautifulSoup
     except ImportError:                                 # beautifulsoup4 is in requirements.txt
@@ -923,28 +1431,30 @@ def auto_detect_selectors(html: str, base_url: Optional[str] = None) -> Optional
         soup = BeautifulSoup(html, "html.parser")
         next_selector = _find_next_selector(soup)
         _strip_chrome(soup)
-        found = _find_card_group(soup)
+        found = _best_card_group(soup)
+        if found is not None:
+            item_selector, elements, _score = found
+            cards = elements[:_SAMPLE_CARDS]
+            title_selector = _pick_title(cards)
+            price_selector, value_is_price = (None, True)
+            if title_selector is not None:
+                price_selector, value_is_price = _pick_price(cards, title_selector)
+            if title_selector is not None and price_selector is not None:
+                return {
+                    "source": "auto_table" if elements[0].name == "tr" else "auto_dom",
+                    "item_selector": item_selector,
+                    "title_selector": title_selector,
+                    "price_selector": price_selector,
+                    "next_selector": next_selector,
+                    "value_is_price": value_is_price,
+                }
+        clustered = _find_url_cluster(soup, base_url)
+        if clustered is not None:
+            clustered["next_selector"] = next_selector
+            return clustered
     except Exception:                                   # a page the parser chokes on is "nothing found"
         logger.exception("Selector detection failed")
-        return None
-    if found is None:
-        return None
-    item_selector, elements = found
-    cards = elements[:_SAMPLE_CARDS]
-    title_selector = _pick_title(cards)
-    if title_selector is None:
-        return None
-    price_selector, value_is_price = _pick_price(cards, title_selector)
-    if price_selector is None:
-        return None
-    return {
-        "source": "auto_dom",
-        "item_selector": item_selector,
-        "title_selector": title_selector,
-        "price_selector": price_selector,
-        "next_selector": next_selector,
-        "value_is_price": value_is_price,
-    }
+    return None
 
 
 def resolve_spec(spec: ExtractionSpec) -> Tuple[ExtractionSpec, Optional[List[RawItem]]]:
@@ -960,6 +1470,8 @@ def resolve_spec(spec: ExtractionSpec) -> Tuple[ExtractionSpec, Optional[List[Ra
         found = auto_detect_selectors(html, base_url=spec.url)
         if found:
             break
+        if _looks_blocked(html):                        # a verification page: do not try again, say so
+            raise DemoRunError(403, FIREWALL_MESSAGE)
     else:
         raise DemoRunError(
             422, "Could not find a repeating list of items on that page. Try a category or search-results page "
@@ -1138,10 +1650,14 @@ def run_demo_pipeline(spec: ExtractionSpec) -> dict:
     except Exception:
         shutil.rmtree(run_dir, ignore_errors=True)
         raise
+    record_dicts = [r.as_dict() for r in records]
     return {
         "run_id": run_id,
         "stats": stats,
-        "records": [r.as_dict() for r in records],
+        "items": record_dicts,                          # every record, valid or quarantined (see each "status")
+        "records": record_dicts,                        # the same list under its earlier name
+        "count": valid,                                 # how many records are valid (the Valid sheet)
+        "duration_seconds": stats["duration_s"],
         "downloads": {fmt: f"/api/download/{run_id}/{fmt}" for fmt in EXPORT_FILES},
         "detected_selectors": {
             "source": spec.source,
@@ -1151,6 +1667,7 @@ def run_demo_pipeline(spec: ExtractionSpec) -> dict:
             "next_selector": spec.next_selector,
             "value_is_price": spec.value_is_price,
             "javascript_rendered": spec.enable_js,
+            "via_proxy": _proxy_settings() is not None,
         },
     }
 
@@ -1193,26 +1710,28 @@ def health() -> dict:
 
 
 @app.post("/api/demo-run")
-def demo_run(payload: DemoRunRequest, request: Request) -> dict:
+def demo_run(payload: DemoRunRequest, request: Request, response: Response) -> dict:
     trials_remaining = enforce_rate_limit(client_ip(request))
+    trials = {TRIALS_HEADER: str(trials_remaining)}
     try:
         spec = build_spec(payload)
     except DemoRunError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+        raise HTTPException(status_code=exc.status_code, detail=exc.message, headers=trials)
 
     purge_old_runs()
     if not _run_slots.acquire(blocking=False):
         raise HTTPException(status_code=503, detail="The demo is busy with other runs. Try again in a moment.",
-                            headers={"Retry-After": "10"})
+                            headers={"Retry-After": "10", **trials})
     try:
         result = run_demo_pipeline(spec)
     except DemoRunError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+        raise HTTPException(status_code=exc.status_code, detail=exc.message, headers=trials)
     except Exception:
         logger.exception("Unexpected failure in a demo run")
-        raise HTTPException(status_code=500, detail="The demo run failed unexpectedly.")
+        raise HTTPException(status_code=500, detail="The demo run failed unexpectedly.", headers=trials)
     finally:
         _run_slots.release()
+    response.headers[TRIALS_HEADER] = str(trials_remaining)
     result["trials_remaining"] = trials_remaining
     logger.info("Demo run %s finished: %s", result["run_id"], result["stats"])
     return result

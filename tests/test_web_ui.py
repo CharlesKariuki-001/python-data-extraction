@@ -875,3 +875,485 @@ def test_price_catalogs_keep_the_raw_price_column(env):
     body = run_books(env).json()
     workbook = load_workbook(io.BytesIO(env.client.get(body["downloads"]["xlsx"]).content))
     assert [c.value for c in workbook["Valid"][1]] == ["Title", "Price", "Currency", "Raw price", "Page"]
+
+# =========================================== universal detection: four layers, firewall and layout outcomes
+
+def soup_of(html):
+    from bs4 import BeautifulSoup
+    return BeautifulSoup(html, "html.parser")
+
+
+def zebra_table_html(row_class="row {zebra}", table_class=' class="listing"'):
+    rows = "".join(
+        f'<tr class="{row_class.format(zebra="odd" if i % 2 else "even")}"><td>{i}</td>'
+        f'<td><a href="/c/{i}">Toyota Corolla {2010 + i} saloon</a></td><td>KES {900 + i * 25},000</td></tr>'
+        for i in range(1, 8))
+    return (f"<html><body><table{table_class}><thead><tr><th>#</th><th>Vehicle</th><th>Price</th></tr></thead>"
+            f"<tbody>{rows}</tbody></table></body></html>")
+
+
+def next_data_html(products=5, with_price=True, extra=""):
+    items = []
+    for i in range(1, products + 1):
+        record = {"id": i, "name": f"Next Product {i}", "slug": f"next-product-{i}", "brand": "Acme", "stock": 4 + i}
+        if with_price:
+            record["price"] = {"amount": 10 + i, "currency": "USD"}
+        else:
+            record.update({"company": f"Company {i}", "location": "Nairobi", "jobType": "Full time"})
+        items.append(record)
+    data = {"props": {"pageProps": {"menu": [{"name": "Home", "href": "/"}, {"name": "Shop", "href": "/shop"},
+                                             {"name": "Blog", "href": "/blog"}],
+                                    "results": items}}, "page": "/shop"}
+    return ('<html><head><script id="__NEXT_DATA__" type="application/json">' + json.dumps(data) +
+            "</script></head><body><div id=\"__next\"></div>" + extra + "</body></html>")
+
+
+def unclassed_listing_html(wrap_link=False):
+    cards = []
+    for i in range(1, 6):
+        body = (f"<img src='h{i}.jpg'><p>3 bedroom house number {i} in Kilimani with a garden</p>"
+                f"<span>KES {10 + i},500,000</span>")
+        if wrap_link:
+            cards.append(f'<a href="/listing/{100 + i}-house">{body}</a>')
+        else:
+            cards.append(f'<div><div><a href="/listing/{100 + i}-house"><img src="t{i}.jpg"></a></div>'
+                         f"<div><p>3 bedroom house number {i} in Kilimani with a garden</p></div>"
+                         f"<div><span>KES {10 + i},500,000</span></div></div>")
+    return (f'<html><body><nav><a href="/about/us">About us and our team</a><a href="/about/jobs">Jobs</a>'
+            f'<a href="/about/press">Press</a></nav><section><div>{"".join(cards)}</div></section></body></html>')
+
+
+# ---- layer 2: tables (zebra classes) ----
+
+def test_table_rows_with_odd_and_even_classes_cluster_together():
+    found = web_ui.auto_detect_selectors(zebra_table_html())
+    assert found["source"] == "auto_table"
+    assert found["item_selector"] == "table.listing tr.row"          # odd/even are not part of the identity
+    assert found["value_is_price"] is True
+    rows = soup_of(zebra_table_html()).select(found["item_selector"])
+    assert len(rows) == 7                                            # the header row is not a record
+    assert rows[0].select_one(found["title_selector"]).get_text(strip=True).startswith("Toyota Corolla")
+    assert rows[0].select_one(found["price_selector"]).get_text(strip=True) == "KES 925,000"
+
+
+def test_rows_that_only_carry_odd_even_classes_still_form_one_group():
+    html = zebra_table_html(row_class="{zebra}", table_class=' id="stock"')
+    found = web_ui.auto_detect_selectors(html)
+    assert found["source"] == "auto_table" and found["item_selector"] == "table#stock tr"
+    assert len(soup_of(html).select(found["item_selector"])) == 8    # 7 records + the header row (th only)
+
+
+def test_the_header_row_never_becomes_a_record_in_the_group():
+    soup = soup_of(zebra_table_html())
+    selector, elements, _ = web_ui._best_card_group(soup)
+    assert len(elements) == 7 and all(e.find("td") for e in elements)
+
+
+def test_noisy_modifier_classes_are_ignored_when_grouping_cards():
+    cards = "".join(
+        f'<div class="card col-md-4 item-{i} {"first" if i == 1 else "last" if i == 6 else "mid"}">'
+        f'<h3>Gadget number {i} for sale</h3><span class="price">${i}.99</span></div>' for i in range(1, 7))
+    found = web_ui.auto_detect_selectors(f"<html><body><div>{cards}</div></body></html>")
+    assert found["source"] == "auto_dom" and found["item_selector"] == "div.card"
+
+
+def test_navigation_asides_and_select_lists_are_not_mistaken_for_items():
+    nav = "".join(f'<li class="link"><a href="/x/{i}">Menu entry number {i} for the site</a></li>' for i in range(8))
+    options = "".join(f"<option>Option number {i} in a long dropdown list</option>" for i in range(8))
+    html = (f"<html><body><aside><ul>{nav}</ul></aside><select>{options}</select>"
+            "<p>Just some text.</p></body></html>")
+    assert web_ui.auto_detect_selectors(html) is None
+
+
+# ---- layer 1: __NEXT_DATA__ and the wider JSON-LD types ----
+
+def test_next_data_finds_the_largest_record_list_and_skips_menus():
+    found = web_ui.auto_detect_selectors(next_data_html())
+    assert found["source"] == "next_data" and found["value_is_price"] is True
+    assert [(r.title, r.price) for r in found["raw_items"]][:2] == [
+        ("Next Product 1", "USD 11"), ("Next Product 2", "USD 12")]
+    assert len(found["raw_items"]) == 5                              # the 3-entry menu list lost to the catalog
+
+
+def test_next_data_without_prices_uses_a_text_value():
+    found = web_ui.auto_detect_selectors(next_data_html(with_price=False))
+    assert found["source"] == "next_data" and found["value_is_price"] is False
+    assert found["raw_items"][0].price == "Acme"                     # brand is the first text field present
+
+
+def test_next_data_that_is_broken_or_has_no_catalog_is_ignored():
+    broken = '<html><script id="__NEXT_DATA__" type="application/json">{"props": </script></html>'
+    tiny = ('<html><script id="__NEXT_DATA__" type="application/json">'
+            '{"props":{"items":[{"name":"a"},{"name":"b"}]}}</script></html>')
+    assert web_ui.auto_detect_selectors(broken) is None
+    assert web_ui.auto_detect_selectors(tiny) is None
+
+
+def test_next_data_is_read_before_the_page_layout():
+    cards = "".join(f'<div class="product-card"><h2>Layout product number {i} title</h2>'
+                    f'<span class="price">${i}.00</span></div>' for i in range(1, 6))
+    found = web_ui.auto_detect_selectors(next_data_html(extra=cards))
+    assert found["source"] == "next_data"
+
+
+def test_job_postings_in_structured_data_become_text_valued_items():
+    jobs = ",".join(
+        '{"@type":"JobPosting","title":"Engineer %d","hiringOrganization":{"@type":"Organization","name":"Firm %d"},'
+        '"jobLocation":{"address":{"addressLocality":"Nairobi"}}}' % (i, i) for i in range(1, 5))
+    html = f'<html><script type="application/ld+json">[{jobs}]</script></html>'
+    found = web_ui.auto_detect_selectors(html)
+    assert found["source"] == "json_ld" and found["value_is_price"] is False
+    assert [(r.title, r.price) for r in found["raw_items"]][:2] == [("Engineer 1", "Firm 1"), ("Engineer 2", "Firm 2")]
+
+
+def test_job_salaries_make_the_second_field_a_price():
+    jobs = ",".join(
+        '{"@type":"JobPosting","title":"Analyst %d","baseSalary":{"@type":"MonetaryAmount","currency":"KES",'
+        '"value":{"@type":"QuantitativeValue","minValue":%d000,"maxValue":%d500}}}' % (i, i + 40, i + 50)
+        for i in range(1, 4))
+    found = web_ui.auto_detect_selectors(f'<html><script type="application/ld+json">[{jobs}]</script></html>')
+    assert found["value_is_price"] is True and found["raw_items"][0].price == "KES 41000-51500"
+
+
+def test_real_estate_and_vehicle_listings_in_structured_data():
+    nodes = ",".join(
+        '{"@type":"%s","name":"Listing %d","offers":{"@type":"Offer","price":"%d","priceCurrency":"KES"}}'
+        % ("RealEstateListing" if i % 2 else "Vehicle", i, i * 1000000) for i in range(1, 5))
+    found = web_ui.auto_detect_selectors(f'<html><script type="application/ld+json">[{nodes}]</script></html>')
+    assert found["source"] == "json_ld" and found["raw_items"][1].price == "KES 2000000"
+
+
+def test_an_item_list_of_bare_links_is_read_as_text_items():
+    entries = ",".join('{"@type":"ListItem","position":%d,"name":"Agent %d","url":"https://x.example/a/%d"}'
+                       % (i, i, i) for i in range(1, 5))
+    html = ('<html><script type="application/ld+json">{"@type":"ItemList","itemListElement":[' + entries +
+            "]}</script></html>")
+    found = web_ui.auto_detect_selectors(html)
+    assert found["value_is_price"] is False and found["raw_items"][0].price == "https://x.example/a/1"
+
+
+# ---- layer 3: url-pattern clustering ----
+
+def test_unclassed_listing_cards_are_found_through_their_link_pattern():
+    found = web_ui.auto_detect_selectors(unclassed_listing_html(), "https://shop.example.com/search")
+    assert found["source"] == "url_cluster"
+    assert found["item_selector"] == 'a[href*="/listing/"]'
+    assert found["value_is_price"] is True and len(found["raw_items"]) == 5
+    first = found["raw_items"][0]
+    assert "3 bedroom house number 1" in first.title and first.price == "KES 11,500,000"
+
+
+def test_a_link_that_wraps_its_whole_card_is_its_own_card():
+    found = web_ui.auto_detect_selectors(unclassed_listing_html(wrap_link=True), "https://shop.example.com/")
+    assert found["source"] == "url_cluster" and len(found["raw_items"]) == 5
+    assert all(r.price.startswith("KES") for r in found["raw_items"])
+
+
+def test_the_walk_up_stops_before_a_container_holding_several_items():
+    found = web_ui.auto_detect_selectors(unclassed_listing_html(), "https://shop.example.com/")
+    titles = [r.title for r in found["raw_items"]]
+    assert len(set(titles)) == 5                                     # each card holds exactly one listing
+
+
+def test_links_to_other_sites_and_short_menus_do_not_form_a_cluster():
+    links = "".join(f'<li><a href="https://other.example/p/{i}">Outside link number {i} text here</a></li>'
+                    for i in range(6))
+    menu = "".join(f'<li><a href="/shop/{i}">Short {i}</a></li>' for i in range(6))
+    html = f'<html><body><div><ul>{links}</ul><ul>{menu}</ul></div></body></html>'
+    assert web_ui._find_url_cluster(soup_of(html), "https://mine.example/") is None
+
+
+def test_the_card_layers_win_over_link_clustering_when_cards_have_classes():
+    found = web_ui.auto_detect_selectors(books_html(), "https://books.example/")
+    assert found["source"] == "auto_dom"
+
+
+# ---- layer 4: the rendered retry, then the two honest outcomes ----
+
+def test_a_script_built_next_page_is_found_after_the_javascript_retry(env, pages):
+    pages.static, pages.rendered = "<html><body><div id='__next'></div></body></html>", next_data_html()
+    body = auto_run(env).json()
+    assert pages.calls == [("https://shop.example.com/catalog", False), ("https://shop.example.com/catalog", True)]
+    assert body["detected_selectors"]["source"] == "next_data"
+    assert body["detected_selectors"]["javascript_rendered"] is True
+    assert env.calls == []                                           # records came from the embedded data
+
+
+def test_a_script_built_listing_page_uses_url_clustering_after_the_retry(env, pages):
+    pages.static, pages.rendered = about_html(), unclassed_listing_html()
+    body = auto_run(env, "https://shop.example.com/search").json()
+    assert body["detected_selectors"]["source"] == "url_cluster" and body["count"] == 5
+
+
+def test_each_new_source_is_reported_in_detected_selectors(env, pages):
+    for html, source in ((zebra_table_html(), "auto_table"), (next_data_html(), "next_data"),
+                         (unclassed_listing_html(), "url_cluster"), (json_ld_html(), "json_ld")):
+        web_ui.ip_limiter.reset()
+        pages.static = html
+        monkey_calls = len(env.calls)
+        body = auto_run(env, "https://shop.example.com/search")
+        assert body.status_code == 200 and body.json()["detected_selectors"]["source"] == source
+        assert monkey_calls <= len(env.calls)
+
+
+BLOCK_PAGE = ("<html><head><title>Just a moment...</title></head><body>"
+              "<div id='cf-browser-verification'>Checking your browser</div></body></html>")
+
+
+def test_a_verification_page_is_a_403_and_is_not_retried_with_scripts(env, pages):
+    pages.static = pages.rendered = BLOCK_PAGE
+    response = auto_run(env)
+    assert response.status_code == 403
+    assert "firewall" in response.json()["detail"]
+    assert pages.calls == [("https://shop.example.com/catalog", False)]   # no second try: a block is not a layout
+    assert env.calls == []
+
+
+def test_an_access_denied_status_from_the_site_is_a_403(env, monkeypatch):
+    def refuse(url, enable_js):
+        web_ui._check_response(SimpleNamespace(status=403))
+
+    monkeypatch.setattr(web_ui, "fetch_page_html", refuse)
+    assert auto_run(env).status_code == 403
+
+
+@pytest.mark.parametrize("status, expected", [(401, 403), (403, 403), (404, 502), (500, 502), (429, 502)])
+def test_target_status_codes_map_to_the_contract(status, expected):
+    with pytest.raises(DemoRunError) as info:
+        web_ui._check_response(SimpleNamespace(status=status))
+    assert info.value.status_code == expected
+
+
+def test_a_page_with_no_list_is_a_422_not_a_403(env, pages):
+    pages.static = pages.rendered = about_html()
+    response = auto_run(env)
+    assert response.status_code == 422 and "repeating list" in response.json()["detail"]
+
+
+def test_looks_blocked_recognises_challenge_pages_only_when_there_are_no_items():
+    assert web_ui._looks_blocked(BLOCK_PAGE)
+    assert web_ui._looks_blocked("<title>Access Denied</title><p>nope</p>")
+    assert not web_ui._looks_blocked(about_html())
+    assert not web_ui._looks_blocked("")
+
+
+class _FakePage:
+    def __init__(self, html, rows):
+        self.url, self._html, self._rows = "https://shop.example.com/catalog", html, rows
+
+    def goto(self, url, wait_until=None):
+        return SimpleNamespace(status=200)
+
+    def wait_for_selector(self, selector, timeout=None):
+        return None
+
+    def eval_on_selector_all(self, selector, script, args):
+        return self._rows
+
+    def content(self):
+        return self._html
+
+    def query_selector(self, selector):
+        return None
+
+
+def _patch_browser(monkeypatch, page):
+    class Playwright:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(web_ui, "_load_playwright", lambda: (lambda: Playwright(), Exception, TimeoutError))
+    monkeypatch.setattr(web_ui, "_new_page", lambda playwright, enable_js: (SimpleNamespace(close=lambda: None), page))
+
+
+def _spec():
+    return web_ui.ExtractionSpec("https://shop.example.com/catalog", "div.item", "h2", "span.price", 2)
+
+
+def test_typed_selectors_on_a_firewall_page_give_a_403(monkeypatch):
+    _patch_browser(monkeypatch, _FakePage(BLOCK_PAGE, rows=[]))
+    with pytest.raises(DemoRunError) as info:
+        web_ui.extract_items(_spec())
+    assert info.value.status_code == 403
+
+
+def test_blank_rows_such_as_table_headers_are_not_items(monkeypatch):
+    rows = [{"title": "", "price": ""}, {"title": "Real item", "price": "$4"}]
+    _patch_browser(monkeypatch, _FakePage("<html></html>", rows=rows))
+    items = web_ui.extract_items(_spec())
+    assert [(i.title, i.price) for i in items] == [("Real item", "$4")]
+
+
+def test_an_empty_ordinary_page_stays_a_422_for_typed_selectors(env, monkeypatch):
+    monkeypatch.setattr(web_ui, "extract_items", lambda spec: [])
+    response = env.client.post("/api/demo-run", json=CUSTOM_BODY)
+    assert response.status_code == 422
+
+
+# ======================================================= DEMO_PROXY_URL
+
+SECRET_PROXY = "http://proxyuser:S3cretPassw0rd@proxy.example.net:8080"
+
+
+def test_no_proxy_is_used_unless_one_is_configured(monkeypatch):
+    monkeypatch.setattr(web_ui, "DEMO_PROXY_URL", "")
+    assert web_ui._proxy_settings() is None
+
+
+def test_a_proxy_url_becomes_playwright_settings_with_separate_credentials(monkeypatch):
+    monkeypatch.setattr(web_ui, "DEMO_PROXY_URL", f"  {SECRET_PROXY}  ")
+    assert web_ui._proxy_settings() == {
+        "server": "http://proxy.example.net:8080", "username": "proxyuser", "password": "S3cretPassw0rd"}
+
+
+@pytest.mark.parametrize("bad", ["not a url", "ftp://proxy.example.net:21", "http://", "http://host:notaport",
+                                 "http://us er:pw@host:80"])
+def test_an_unusable_proxy_value_is_ignored_with_a_masked_warning(monkeypatch, caplog, bad):
+    monkeypatch.setattr(web_ui, "DEMO_PROXY_URL", bad)
+    assert web_ui._proxy_settings() is None
+    assert "ignoring it" in caplog.text and "pw" not in caplog.text.replace("proxy", "")
+
+
+def test_the_browser_is_started_through_the_proxy_only_when_configured(monkeypatch):
+    launched = []
+
+    class Chromium:
+        def launch(self, **options):
+            launched.append(options)
+            raise RuntimeError("stop here")                          # we only care about the launch options
+
+    playwright = SimpleNamespace(chromium=Chromium())
+    monkeypatch.setattr(web_ui, "DEMO_PROXY_URL", SECRET_PROXY)
+    with pytest.raises(RuntimeError):
+        web_ui._new_page(playwright, enable_js=False)
+    monkeypatch.setattr(web_ui, "DEMO_PROXY_URL", "")
+    with pytest.raises(RuntimeError):
+        web_ui._new_page(playwright, enable_js=False)
+    assert launched[0]["proxy"]["server"] == "http://proxy.example.net:8080"
+    assert "proxy" not in launched[1] and launched[1]["headless"] is True
+
+
+def test_proxy_credentials_never_reach_logs_or_responses(env, monkeypatch, caplog):
+    monkeypatch.setattr(web_ui, "DEMO_PROXY_URL", SECRET_PROXY)
+    cleaned = web_ui._mask_secrets(f"net::ERR_PROXY via {SECRET_PROXY} (user proxyuser, pass S3cretPassw0rd)")
+    assert "S3cretPassw0rd" not in cleaned and "http://***@proxy.example.net:8080" in cleaned
+
+    response = run_books(env)
+    assert response.status_code == 200
+    assert "S3cretPassw0rd" not in response.text and "proxyuser" not in response.text
+    assert response.json()["detected_selectors"]["via_proxy"] is True
+    assert "S3cretPassw0rd" not in caplog.text
+
+
+def test_browser_error_lines_are_masked(monkeypatch):
+    monkeypatch.setattr(web_ui, "DEMO_PROXY_URL", SECRET_PROXY)
+    error = RuntimeError(f"connect failed for {SECRET_PROXY}\nlong call log")
+    assert web_ui._first_line(error) == "connect failed for http://***@proxy.example.net:8080"
+
+
+def test_without_a_proxy_the_response_says_so(env, monkeypatch):
+    monkeypatch.setattr(web_ui, "DEMO_PROXY_URL", "")
+    assert run_books(env).json()["detected_selectors"]["via_proxy"] is False
+
+
+def test_a_blocked_page_is_never_retried_through_the_proxy(env, pages, monkeypatch):
+    monkeypatch.setattr(web_ui, "DEMO_PROXY_URL", SECRET_PROXY)
+    pages.static = pages.rendered = BLOCK_PAGE
+    assert auto_run(env).status_code == 403
+    assert len(pages.calls) == 1
+
+
+# =========================================================== the published API contract
+
+CONTRACT_SUCCESS_KEYS = {"items", "count", "duration_seconds", "detected_selectors", "trials_remaining", "downloads"}
+
+
+def test_a_url_only_request_returns_every_contract_key(env, pages):
+    pages.static = books_html()
+    body = env.client.post("/api/demo-run", json={"url": "https://shop.example.com/catalog"}).json()
+    assert CONTRACT_SUCCESS_KEYS <= set(body)
+    assert {"run_id", "stats", "records"} <= set(body)                # the earlier keys are still there
+    assert isinstance(body["items"], list) and body["items"] == body["records"]
+    assert body["count"] == body["stats"]["valid"] and isinstance(body["duration_seconds"], float)
+    assert set(body["downloads"]) == {"xlsx", "csv", "json"}
+    assert set(body["detected_selectors"]) >= {"source", "item_selector", "title_selector", "price_selector",
+                                                "next_selector", "value_is_price", "javascript_rendered",
+                                                "via_proxy"}
+    assert set(body["items"][0]) == {"title", "price", "currency", "price_raw", "page", "status", "reason"}
+
+
+@pytest.mark.parametrize("preset, source", [("ecommerce", "preset"), ("dynamic_js", "preset"), ("books", "preset")])
+def test_a_preset_only_request_returns_every_contract_key(env, preset, source):
+    body = env.client.post("/api/demo-run", json={"preset": preset}).json()
+    assert CONTRACT_SUCCESS_KEYS <= set(body) and body["detected_selectors"]["source"] == source
+
+
+def test_the_dynamic_js_preset_renders_with_scripts_even_when_every_switch_is_off(env, monkeypatch):
+    monkeypatch.setattr(web_ui, "ENABLE_PAGE_JS", False)
+    monkeypatch.setattr(web_ui, "AUTO_JS_FALLBACK", False)
+    body = env.client.post("/api/demo-run", json={"preset": "dynamic_js", "url": "https://shop.example.com/"}).json()
+    assert env.calls[0].enable_js is True and body["detected_selectors"]["javascript_rendered"] is True
+    assert env.calls[0].url == "https://quotes.toscrape.com/js/"
+
+
+def test_the_trial_count_is_in_the_body_and_in_a_header_on_every_answer(env):
+    first = run_books(env)
+    assert first.json()["trials_remaining"] == 2 and first.headers["X-Trials-Remaining"] == "2"
+    bad = env.client.post("/api/demo-run", json={"preset": "nope"})
+    assert bad.status_code == 400 and bad.headers["X-Trials-Remaining"] == "1"
+    last = run_books(env)
+    assert last.json()["trials_remaining"] == 0 and last.headers["X-Trials-Remaining"] == "0"
+
+
+def test_the_fourth_attempt_gets_the_exact_plan_message_and_no_extraction(env):
+    for _ in range(3):
+        assert run_books(env).status_code == 200
+    calls_before = len(env.calls)
+    fourth = run_books(env)
+    assert fourth.status_code == 429
+    assert fourth.json()["detail"] == ("All 3 free demo trials have been used. "
+                                       "Choose a plan below to run unlimited extractions.")
+    assert fourth.headers["X-Trials-Remaining"] == "0" and "Retry-After" in fourth.headers
+    assert len(env.calls) == calls_before and web_ui.MAX_DEMO_TRIALS == 3
+
+
+def test_every_documented_error_status_reaches_the_client_with_a_detail(env, monkeypatch):
+    for status in (403, 422, 502):
+        web_ui.ip_limiter.reset()
+
+        def failing(spec, code=status):
+            raise DemoRunError(code, f"message for {code}")
+
+        monkeypatch.setattr(web_ui, "extract_items", failing)
+        response = env.client.post("/api/demo-run", json={"preset": "books"})
+        assert response.status_code == status and response.json() == {"detail": f"message for {status}"}
+
+
+def test_a_client_cannot_raise_the_page_cap_or_the_trial_count(env):
+    body = env.client.post("/api/demo-run", json={"preset": "books", "max_pages": 50, "trials": 99,
+                                                  "MAX_DEMO_TRIALS": 99}).json()
+    assert env.calls[0].max_pages == 2 and body["trials_remaining"] == 2
+
+
+def test_download_links_are_uuid_tokens_that_work(env):
+    body = run_books(env).json()
+    for fmt, link in body["downloads"].items():
+        token = link.split("/")[3]
+        assert web_ui.RUN_ID_RE.fullmatch(token) and link.endswith(f"/{fmt}")
+        assert env.client.get(link).status_code == 200
+
+
+def test_private_addresses_are_still_refused_for_url_only_runs(env, pages):
+    for url in ("http://127.0.0.1/", "http://10.0.0.5/shop", "http://169.254.169.254/latest/"):
+        web_ui.ip_limiter.reset()
+        assert auto_run(env, url).status_code == 400
+    assert pages.calls == []
+
+
+def test_property_and_vehicle_sized_prices_are_readable_but_absurd_ones_are_not():
+    assert web_ui.parse_price("KES 12,500,000") == (12_500_000.0, "KES")
+    assert web_ui.parse_price("$250,000,000") == (250_000_000.0, "USD")
+    assert web_ui.parse_price("$99999999999") == (None, "USD")
