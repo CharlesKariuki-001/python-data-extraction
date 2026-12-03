@@ -1,4 +1,4 @@
-# SentinelPulse (`python-data-extraction`)
+# WebTrack (`python-data-extraction`)
 
 ![tests](https://github.com/CharlesKariuki-001/python-data-extraction/actions/workflows/tests.yml/badge.svg)
 
