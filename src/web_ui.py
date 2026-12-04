@@ -41,6 +41,7 @@ The in-memory limiter keeps its counts inside one process, so run exactly ONE wo
 from __future__ import annotations
 
 import csv
+from decimal import Decimal
 import ipaddress
 import json
 import logging
@@ -61,6 +62,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from openpyxl import Workbook
@@ -104,8 +106,22 @@ AUTO_JS_FALLBACK = os.environ.get("DEMO_AUTO_JS_FALLBACK", "1") == "1"
 DEMO_PROXY_URL = os.getenv("DEMO_PROXY_URL", "").strip()
 TRIALS_HEADER = "X-Trials-Remaining"
 FIREWALL_MESSAGE = (
-    "The target site's firewall refused this demo server (HTTP 403 or a verification page). Public demos run from "
-    "a shared cloud address without custom session rules, so some sites cannot be read here.")
+    "This website blocks public cloud servers or requires a member login password. Request a free sample "
+    "spreadsheet below and we'll extract it using our private setup.")
+NO_LIST_MESSAGE = (
+    "We couldn't find a repeating list of items on that page. Try pasting a category, shop, or search-results "
+    "page that shows multiple items at once.")
+BAD_REQUEST_MESSAGE = (
+    "We couldn't read that request. Please paste a full website address (starting with http:// or https://) "
+    "or choose one of the examples.")
+CUSTOM_SETTINGS_MESSAGE = "One of the custom settings is missing or is not in a form we can use."
+SITE_ERROR_MESSAGE = (
+    "That website returned an error page, so we couldn't read it. Please check that the address opens in your "
+    "own browser, then try again.")
+SITE_SLOW_MESSAGE = "That website took too long to respond. Please try again in a moment."
+SITE_UNREACHABLE_MESSAGE = "We couldn't open that website. Please check the address and try again."
+SERVICE_DOWN_MESSAGE = "The extraction service is temporarily unavailable. Please try again later."
+SOMETHING_WRONG_MESSAGE = "Something went wrong on our side. Please try again in a moment."
 
 RUNS_ROOT = Path(os.environ.get("WEB_RUNS_DIR", "/tmp/web_runs"))
 RUN_TTL_SECONDS = 3600
@@ -138,20 +154,23 @@ class Preset:
     price_selector: str
     enable_js: bool = False                         # True: always render with scripts, whatever DEMO_ENABLE_JS says
     value_is_price: bool = True                     # False: the second field is plain text (an author), not a price
+    details_selector: str = ""                      # optional third field: a badge, a stock note, a location
 
 
 # Public practice sites that exist for scraping demos. Add your own entries here; the keys are the
 # `preset` values the dashboard sends.
 PRESETS: Dict[str, Preset] = {
-    "books": Preset("https://books.toscrape.com/", "article.product_pod", "h3 a", "p.price_color"),
-    "ecommerce": Preset("https://books.toscrape.com/", "article.product_pod", "h3 a", "p.price_color"),
+    "books": Preset("https://books.toscrape.com/", "article.product_pod", "h3 a", "p.price_color",
+                    details_selector="p.availability"),
+    "ecommerce": Preset("https://books.toscrape.com/", "article.product_pod", "h3 a", "p.price_color",
+                        details_selector="p.availability"),
     # This catalog is drawn by a script, so it is always rendered with JavaScript on. It has no prices; the
     # second field is the author, kept as text.
     "dynamic_js": Preset("https://quotes.toscrape.com/js/", "div.quote", "span.text", "small.author",
-                         enable_js=True, value_is_price=False),
+                         enable_js=True, value_is_price=False, details_selector="div.tags"),
     "laptops": Preset(
         "https://webscraper.io/test-sites/e-commerce/static/computers/laptops",
-        "div.thumbnail", "a.title", "h4.price",
+        "div.thumbnail", "a.title", "h4.price", details_selector="p.description",
     ),
 }
 
@@ -229,28 +248,28 @@ def _resolve_host(host: str) -> List[str]:
 def validate_public_url(url: str, resolver: Optional[Callable[[str], List[str]]] = None) -> str:
     """Return the URL (without fragment) if it is a public http(s) address, else raise UnsafeURLError."""
     if not isinstance(url, str) or not url.strip():
-        raise UnsafeURLError("A URL is required.")
+        raise UnsafeURLError("Please enter a website address.")
     url = url.strip()
     if len(url) > MAX_URL_LENGTH:
-        raise UnsafeURLError("The URL is too long.")
+        raise UnsafeURLError("That web address is too long.")
     if _CONTROL_OR_SPACE.search(url):
-        raise UnsafeURLError("The URL contains spaces or control characters.")
+        raise UnsafeURLError("That web address contains spaces or unusual characters.")
     try:
         parts = urlsplit(url)
         port = parts.port
     except ValueError as exc:
-        raise UnsafeURLError("The URL is not valid.") from exc
+        raise UnsafeURLError("That doesn't look like a valid web address.") from exc
     if parts.scheme not in ("http", "https"):
-        raise UnsafeURLError("Only http and https URLs are allowed.")
+        raise UnsafeURLError("Please enter an address that starts with http:// or https://.")
     if parts.username is not None or parts.password is not None:
-        raise UnsafeURLError("URLs with a user name or password are not allowed.")
+        raise UnsafeURLError("Web addresses that contain a user name or password are not allowed.")
     if port not in (None, 80, 443):
-        raise UnsafeURLError("Only the standard web ports (80 and 443) are allowed.")
+        raise UnsafeURLError("Only standard website addresses are allowed (no custom port numbers).")
     host = (parts.hostname or "").rstrip(".").lower()
     if not host:
-        raise UnsafeURLError("The URL has no host name.")
+        raise UnsafeURLError("That web address has no website name in it.")
     if host in _BLOCKED_HOSTNAMES or host.endswith(_BLOCKED_SUFFIXES):
-        raise UnsafeURLError("That URL points to an internal address.")
+        raise UnsafeURLError("That address belongs to a private network, so it can't be used in the public demo.")
 
     literal = _literal_ip(host)
     if literal is not None:
@@ -260,15 +279,15 @@ def validate_public_url(url: str, resolver: Optional[Callable[[str], List[str]]]
         try:
             resolved = lookup(host)
         except OSError as exc:
-            raise UnsafeURLError("That host name could not be resolved.") from exc
+            raise UnsafeURLError("We couldn't find that website. Please check the spelling of the address.") from exc
         if not resolved:
-            raise UnsafeURLError("That host name could not be resolved.")
+            raise UnsafeURLError("We couldn't find that website. Please check the spelling of the address.")
         try:
             addresses = [ipaddress.ip_address(str(a).split("%", 1)[0]) for a in resolved]
         except ValueError as exc:
-            raise UnsafeURLError("That host name resolved to an invalid address.") from exc
+            raise UnsafeURLError("We couldn't find that website. Please check the spelling of the address.") from exc
     if not all(_is_public_address(a) for a in addresses):
-        raise UnsafeURLError("That URL points to a private or internal address.")
+        raise UnsafeURLError("That address belongs to a private network, so it can't be used in the public demo.")
     return urlunsplit((parts.scheme, parts.netloc, parts.path or "/", parts.query, ""))
 
 
@@ -353,7 +372,7 @@ def enforce_rate_limit(ip: str) -> int:
     if not allowed:
         raise HTTPException(
             status_code=429,
-            detail="The demo is very busy right now. Please try again later.",
+            detail="The demo is very busy right now. Please try again in a few minutes.",
             headers={"Retry-After": str(retry), TRIALS_HEADER: str(max(0, MAX_DEMO_TRIALS - ip_limiter.used(ip)))},
         )
     return max(0, MAX_DEMO_TRIALS - ip_limiter.used(ip))
@@ -372,7 +391,7 @@ EXPORT_MEDIA_TYPES = {
 def require_run_id(value: str) -> str:
     """Only a canonical lowercase UUID4 is accepted; anything else (including path pieces) is an HTTP 400."""
     if not isinstance(value, str) or not RUN_ID_RE.fullmatch(value):
-        raise HTTPException(status_code=400, detail="Invalid run id.")
+        raise HTTPException(status_code=400, detail="That download link is not valid.")
     return value
 
 
@@ -454,6 +473,7 @@ class ExtractionSpec:
     enable_js: bool = False
     value_is_price: bool = True
     next_selector: Optional[str] = None
+    details_selectors: Tuple[str, ...] = ()         # the optional third field (location, size, stock, badge)
     source: str = "manual"                          # preset | manual | json_ld | next_data | auto_dom | auto_table | url_cluster
 
     @property
@@ -463,11 +483,11 @@ class ExtractionSpec:
 
 def _clean_selector(value: Optional[str], label: str) -> str:
     if not value:
-        raise DemoRunError(400, f"{label} is required for a custom run.")
+        raise DemoRunError(400, CUSTOM_SETTINGS_MESSAGE)
     if _CONTROL.search(value):
-        raise DemoRunError(400, f"{label} contains invalid characters.")
+        raise DemoRunError(400, CUSTOM_SETTINGS_MESSAGE)
     if ">>" in value or _ENGINE_PREFIX.match(value):
-        raise DemoRunError(400, f"{label} must be a plain CSS selector.")
+        raise DemoRunError(400, CUSTOM_SETTINGS_MESSAGE)
     return value
 
 
@@ -478,19 +498,21 @@ def build_spec(payload: DemoRunRequest) -> ExtractionSpec:
     if name != "custom":
         preset = PRESETS.get(name)
         if preset is None:
-            raise DemoRunError(400, "Unknown preset. Choose one of: " + ", ".join(sorted(PRESETS)) + ", custom.")
+            raise DemoRunError(400, "That example is not available. Please choose one of the examples on the page, "
+                                "or paste a website address.")
         return ExtractionSpec(preset.url, preset.item_selector, preset.title_selector, preset.price_selector,
                               MAX_PAGES, enable_js=preset.enable_js or ENABLE_PAGE_JS,
-                              value_is_price=preset.value_is_price, source="preset")
+                              value_is_price=preset.value_is_price, source="preset",
+                              details_selectors=(preset.details_selector,) if preset.details_selector else ())
     try:
         url = validate_public_url(payload.url or "")
     except UnsafeURLError as exc:
-        raise DemoRunError(400, f"That URL is not allowed: {exc}") from exc
+        raise DemoRunError(400, str(exc)) from exc
     given = [payload.item_selector, payload.title_selector, payload.price_selector]
     if not any(given):
         return ExtractionSpec(url, None, None, None, MAX_PAGES, enable_js=ENABLE_PAGE_JS, source="auto_dom")
     if not all(given):
-        raise DemoRunError(400, "Send all three selectors, or none and let the server detect them.")
+        raise DemoRunError(400, "Please send just the website address and we will find the items automatically.")
     return ExtractionSpec(
         url=url,
         item_selector=_clean_selector(payload.item_selector, "Item selector"),
@@ -509,6 +531,7 @@ class RawItem:
     title: str
     price: str
     page: int
+    details: str = ""
 
 
 def _make_route_guard():
@@ -570,9 +593,16 @@ def _find_next_url(page, next_selector: Optional[str] = None) -> Optional[str]:
 _COLLECT_JS = """(elements, args) => elements.slice(0, args.limit).map((el) => {
     const t = el.querySelector(args.title);
     const p = el.querySelector(args.price);
+    const parts = [];
+    for (const selector of (args.details || [])) {
+        const d = el.querySelector(selector);
+        const text = d ? (d.textContent || '').replace(/\\s+/g, ' ').trim() : '';
+        if (text && !parts.includes(text)) parts.push(text);
+    }
     return {
         title: t ? (t.getAttribute('title') || t.textContent || '') : '',
         price: p ? (p.textContent || '') : '',
+        details: parts.join(' \u00b7 '),
     };
 })"""
 _SELECTOR_PROBLEM_HINTS = ("not a valid selector", "syntaxerror", "unexpected token", "invalid selector")
@@ -585,7 +615,7 @@ def _load_playwright():
         from playwright.sync_api import TimeoutError as PlaywrightTimeout
         from playwright.sync_api import sync_playwright
     except ImportError as exc:
-        raise DemoRunError(503, "The browser engine is not available on this server.") from exc
+        raise DemoRunError(503, SERVICE_DOWN_MESSAGE) from exc
     return sync_playwright, PlaywrightError, PlaywrightTimeout
 
 
@@ -656,8 +686,7 @@ def _check_response(response) -> None:
     if response is not None and response.status in (401, 403):
         raise DemoRunError(403, FIREWALL_MESSAGE)
     if response is None or response.status >= 400:
-        status = "no response" if response is None else f"HTTP {response.status}"
-        raise DemoRunError(502, f"The target site did not return a usable page ({status}).")
+        raise DemoRunError(502, SITE_ERROR_MESSAGE)
 
 
 def _page_title(html: str) -> str:
@@ -689,10 +718,10 @@ def fetch_page_html(url: str, enable_js: bool) -> str:
     except DemoRunError:
         raise
     except PlaywrightTimeout as exc:
-        raise DemoRunError(504, "The target site took too long to respond.") from exc
+        raise DemoRunError(504, SITE_SLOW_MESSAGE) from exc
     except PlaywrightError as exc:
         logger.warning("Browser error while reading a page: %s", _first_line(exc))
-        raise DemoRunError(502, "The target site could not be loaded.") from exc
+        raise DemoRunError(502, SITE_UNREACHABLE_MESSAGE) from exc
 
 
 def extract_items(spec: ExtractionSpec) -> List[RawItem]:
@@ -723,26 +752,27 @@ def extract_items(spec: ExtractionSpec) -> List[RawItem]:
                             "limit": MAX_ITEMS_PER_PAGE,
                             "title": spec.title_selector,
                             "price": spec.price_selector,
+                            "details": list(spec.details_selectors),
                         })
                     except PlaywrightError as exc:
                         if any(hint in str(exc).lower() for hint in _SELECTOR_PROBLEM_HINTS):
-                            raise DemoRunError(400, "One of the CSS selectors is not valid.") from exc
+                            raise DemoRunError(400, CUSTOM_SETTINGS_MESSAGE) from exc
                         raise
                     rows = [r for r in rows if str(r.get("title", "")).strip() or str(r.get("price", "")).strip()]
                     if not rows and page_number == 1 and _looks_blocked(page.content()[:MAX_HTML_CHARS]):
                         raise DemoRunError(403, FIREWALL_MESSAGE)
-                    items.extend(RawItem(str(r.get("title", "")), str(r.get("price", "")), page_number)
-                                 for r in rows)
+                    items.extend(RawItem(str(r.get("title", "")), str(r.get("price", "")), page_number,
+                                         str(r.get("details", "") or "")) for r in rows)
                     url = _find_next_url(page, spec.next_selector) if page_number < spec.max_pages else None
             finally:
                 browser.close()
     except DemoRunError:
         raise
     except PlaywrightTimeout as exc:
-        raise DemoRunError(504, "The target site took too long to respond.") from exc
+        raise DemoRunError(504, SITE_SLOW_MESSAGE) from exc
     except PlaywrightError as exc:
         logger.warning("Browser error during a demo run: %s", _first_line(exc))
-        raise DemoRunError(502, "The target site could not be loaded.") from exc
+        raise DemoRunError(502, SITE_UNREACHABLE_MESSAGE) from exc
     return items
 
 
@@ -757,8 +787,8 @@ def extract_items(spec: ExtractionSpec) -> List[RawItem]:
 #   4. (in resolve_spec) the same three layers again on the page as rendered with JavaScript
 
 _PRICE_RE = re.compile(
-    r"(?:[$€£¥₹₦]\s?\d|\d[\d.,\s]*\s?(?:[$€£¥₹₦]|KES|KSh|UGX|TZS)(?![A-Za-z])|"
-    r"(?<![A-Za-z])(?:KES|KSh|UGX|TZS|USD|EUR|GBP)\s?\d)", re.IGNORECASE)
+    r"(?:[$€£¥₹₦]\s?\d|\d[\d.,\s]*\s?(?:[$€£¥₹₦]|KES|KSh|UGX|TZS|NGN|ZAR)(?![A-Za-z])|"
+    r"(?<![A-Za-z])(?:KES|KSh|UGX|TZS|NGN|ZAR|RWF|USD|EUR|GBP)\.?\s?\d)", re.IGNORECASE)
 _CLASS_OK = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
 _CHROME_TAGS = ("nav", "header", "footer", "aside")  # page furniture: ignored when looking for items
 _ALWAYS_DROP = ("script", "style", "noscript", "svg", "template", "select")
@@ -770,7 +800,10 @@ _LAYOUT_RE = re.compile(r"^(?:col|row|grid|container|wrapper|span|flex|clearfix|
 # They are ignored when elements are grouped, so tr.row.odd and tr.row.even land in the same group.
 _NOISE_CLASS_RE = re.compile(
     r"^(?:odd|even|alt|zebra|striped|first|last|first-child|last-child|active|selected|current|hover|focus|"
-    r"open|show|item[-_]?\d+|row[-_]?\d+|col[-_].*|cols?[-_]?\d+)$", re.IGNORECASE)
+    r"open|show|item[-_]?\d+|row[-_]?\d+|col[-_].*|cols?[-_]?\d+|"
+    # WordPress and Elementor stamp each card with its own status, place, category and id:
+    r"status-.*|location-.*|type-.*|category-.*|tag-.*|format-.*|post-\d+|postid-\d+|"
+    r"elementor-(?:element|repeater-item)-[0-9a-f]+|e-loop-item-\d+|has-post-thumbnail|hentry)$", re.IGNORECASE)
 _SECONDARY_WORDS = ("author", "byline", "subtitle", "brand", "artist", "category", "meta", "desc", "summary",
                     "company", "employer", "location", "address", "city", "agency", "seller", "make", "model")
 _MIN_CARDS = 3
@@ -878,8 +911,32 @@ def _ld_salary(node: dict) -> Optional[str]:
     return f"{currency} {amount}" if currency else amount
 
 
-def _ld_record(node: dict, base_url: Optional[str]) -> Optional[Tuple[str, Optional[str], Optional[str]]]:
-    """(title, price_text, other_text) for one structured-data entity, or None if it is not an item."""
+_LD_DETAIL_KEYS = ("address", "jobLocation", "location", "areaServed", "employmentType", "category", "brand")
+
+
+def _ld_details(node: dict, flat: dict, exclude: set) -> str:
+    parts: List[str] = []
+    for key in _LD_DETAIL_KEYS:
+        text = _json_text(node.get(key))
+        if text:
+            parts.append(text)
+    rooms = _json_text(node.get("numberOfRooms"))
+    if rooms:
+        parts.append(f"{rooms} rooms")
+    floor = node.get("floorSize")
+    if isinstance(floor, dict) and floor.get("value") is not None:
+        parts.append(f"{floor.get('value')} {_json_text(floor.get('unitText')) or ''}".strip())
+    if flat.get("availability"):
+        parts.append(re.sub(r"(?<=[a-z])(?=[A-Z])", " ", flat["availability"]))
+    distinct = []
+    for part in parts:
+        if part.lower() not in exclude and part not in distinct:
+            distinct.append(part)
+    return _DETAIL_SEPARATOR.join(distinct[:_MAX_DETAIL_SELECTORS])
+
+
+def _ld_record(node: dict, base_url: Optional[str]) -> Optional[Tuple[str, Optional[str], Optional[str], str]]:
+    """(title, price_text, other_text, details) for one structured-data entity, or None if it is not an item."""
     types = _ld_types(node)
     is_item = bool(types & _LD_TYPES)
     if "listitem" in types and not isinstance(node.get("item"), dict) and node.get("name"):
@@ -907,7 +964,8 @@ def _ld_record(node: dict, base_url: Optional[str]) -> Optional[Tuple[str, Optio
             break
     if not other and "listitem" in types:
         other = _json_text(node.get("url"))
-    return title, price, other
+    details = _ld_details(node, flat, {title.lower(), (price or "").lower()})
+    return title, price, other, details
 
 
 def _detect_json_ld(html: str, base_url: Optional[str]) -> Optional[dict]:
@@ -929,8 +987,8 @@ def _detect_json_ld(html: str, base_url: Optional[str]) -> Optional[dict]:
     if len(records) < _MIN_CARDS and not (len(records) == 2 and len(priced) == 2):
         return None
     value_is_price = len(priced) >= 0.6 * len(records)
-    raw = [RawItem(title, (price or "") if value_is_price else (other or price or ""), 1)
-           for title, price, other in records]
+    raw = [RawItem(title, (price or "") if value_is_price else (other or price or ""), 1, details)
+           for title, price, other, details in records]
     return {
         "source": "json_ld",
         "item_selector": 'script[type="application/ld+json"]',
@@ -954,6 +1012,11 @@ _PRICE_KEYS = ("price", "salePrice", "currentPrice", "priceValue", "listPrice", 
 _CURRENCY_KEYS = ("currency", "currencyCode", "priceCurrency", "currency_code")
 _PRICE_PART_KEYS = ("formatted", "display", "text", "amount", "value", "price", "current", "min", "from",
                     "lowPrice")
+_DETAIL_KEYS = ("location", "city", "town", "county", "address", "area", "region", "size", "floorSize", "plotSize",
+                "acres", "bedrooms", "bathrooms", "stock", "availability", "status", "badge", "tag", "category",
+                "type", "condition", "brand", "company", "companyName", "employer", "description")
+_DETAIL_FORMATS = {"bedrooms": "{} bedrooms", "bathrooms": "{} bathrooms", "acres": "{} acres",
+                   "size": "{} sq m", "floorSize": "{} sq m"}
 _OTHER_KEYS = ("subtitle", "brand", "company", "companyName", "employer", "location", "city", "address",
                "category", "author", "description", "seller", "make", "model", "type", "url", "slug", "href")
 
@@ -1002,6 +1065,22 @@ def _record_list_score(dicts: list) -> Optional[Tuple[float, str, Optional[str]]
     return len(dicts) * min(scalars, 12) + (60 if price_key else 0), title_key, price_key
 
 
+def _next_details(record: dict, exclude: set) -> str:
+    parts: List[str] = []
+    for key in _DETAIL_KEYS:
+        value = record.get(key)
+        if isinstance(value, bool) or value in (None, "", [], {}):
+            continue
+        text = _json_text(value, 60)
+        if text and isinstance(value, (int, float)):
+            text = _DETAIL_FORMATS[key].format(text) if key in _DETAIL_FORMATS else None
+        if text and text.lower() not in exclude and text not in parts and not text.startswith(("http", "/")):
+            parts.append(text)
+        if len(parts) == _MAX_DETAIL_SELECTORS:
+            break
+    return _DETAIL_SEPARATOR.join(parts)
+
+
 def _detect_next_data(html: str) -> Optional[dict]:
     """Layer 1b: the largest list of catalog-like records inside a Next.js page's __NEXT_DATA__ block."""
     match = _NEXT_DATA_RE.search(html)
@@ -1038,8 +1117,8 @@ def _detect_next_data(html: str) -> Optional[dict]:
         currency = next((_json_text(record.get(k)) for k in _CURRENCY_KEYS if record.get(k)), None)
         price = _price_text(record.get(price_key), currency) if price_key else None
         other = next((_json_text(record.get(k)) for k in _OTHER_KEYS if _json_text(record.get(k))), None)
-        rows.append((title, price, other))
-    priced = sum(1 for _, price, _ in rows if price)
+        rows.append((title, price, other, _next_details(record, {title.lower(), (price or "").lower()})))
+    priced = sum(1 for _, price, _, _ in rows if price)
     if len(rows) < _MIN_CARDS:
         return None
     value_is_price = priced >= 0.5 * len(rows)
@@ -1050,8 +1129,8 @@ def _detect_next_data(html: str) -> Optional[dict]:
         "price_selector": price_key if value_is_price and price_key else "description",
         "next_selector": None,
         "value_is_price": value_is_price,
-        "raw_items": [RawItem(title, (price or "") if value_is_price else (other or price or ""), 1)
-                      for title, price, other in rows],
+        "raw_items": [RawItem(title, (price or "") if value_is_price else (other or price or ""), 1, details)
+                      for title, price, other, details in rows],
     }
 
 
@@ -1246,6 +1325,52 @@ def _pick_price(cards: list, title_selector: Optional[str]) -> Tuple[Optional[st
     return title_selector, False
 
 
+_DETAIL_WORDS = ("location", "address", "area", "region", "county", "town", "city", "size", "acre", "plot", "bed",
+                 "bath", "stock", "availability", "status", "badge", "label", "tag", "ribbon", "flag", "meta",
+                 "excerpt", "summary", "desc", "category", "brand", "company", "type", "condition", "mileage")
+_CTA_PREFIXES = ("add to", "read more", "view", "learn more", "buy now", "enquire", "inquire", "quick view",
+                 "compare", "wishlist", "sign in", "log in", "share", "more info", "book", "apply", "select")
+_MAX_DETAIL_PART = 80
+_MAX_DETAIL_SELECTORS = 3
+
+
+def _is_call_to_action(text: str) -> bool:
+    lowered = text.lower().strip(" »>›→")
+    return lowered in ("details", "more", "more details") or lowered.startswith(_CTA_PREFIXES)
+
+
+def _pick_details(cards: list, title_selector: Optional[str], price_selector: Optional[str]) -> List[str]:
+    """The (up to three) short text fields of a card that are not its title or price: a location, a plot
+    size, a stock note, a badge. Buttons, bare numbers and prices are left out. Fields that only some cards
+    have (a badge) still count when at least a third of the cards show them."""
+    stats: Dict[str, List[str]] = {}
+    first_seen: Dict[str, int] = {}
+    for card in cards:
+        skip = {t for t in (_card_field(card, title_selector, True), _card_field(card, price_selector)) if t}
+        for signature, text in _leaf_signatures(card).items():
+            if (text in skip or not 2 <= len(text) <= _MAX_DETAIL_PART or _PRICE_RE.search(text)
+                    or _is_call_to_action(text) or re.fullmatch(r"[\W\d_]+", text)):
+                continue
+            stats.setdefault(signature, []).append(text)
+            first_seen.setdefault(signature, len(first_seen))
+    needed = max(1, int(0.3 * len(cards) + 0.999))
+    ranked = []
+    for signature, texts in stats.items():
+        if len(texts) < needed:
+            continue
+        lowered = signature.lower()
+        score = len(texts) / len(cards) + 2 * any(word in lowered for word in _DETAIL_WORDS)
+        score -= 0.004 * (sum(len(t) for t in texts) / len(texts))
+        ranked.append((score, signature))
+    best = [sig for _, sig in sorted(ranked, reverse=True)[:_MAX_DETAIL_SELECTORS]]
+    return sorted(best, key=first_seen.get)              # read in the order they appear on the card
+
+
+def _card_details(card, selectors: List[str]) -> str:
+    parts = [_card_field(card, selector) for selector in selectors]
+    return _DETAIL_SEPARATOR.join(p for p in parts if p)
+
+
 def _find_next_selector(soup) -> Optional[str]:
     if soup.select_one("li.next a[href]"):
         return "li.next a"
@@ -1383,13 +1508,14 @@ def _find_url_cluster(soup, base_url: Optional[str]) -> Optional[dict]:
     title_selector = _pick_title(sample) or "a"
     price_selector, value_is_price = _pick_price(sample, title_selector)
     price_selector = price_selector or title_selector
+    details_selectors = _pick_details(sample, title_selector, price_selector)
     rows = []
     for card in cards[:MAX_ITEMS_PER_PAGE]:
         title = _card_field(card, title_selector, prefer_title_attribute=True)
         if not title:
             first_link = card if card.name == "a" else card.find("a", href=True)
             title = _text_of(first_link) if first_link is not None else ""
-        rows.append(RawItem(title, _card_field(card, price_selector), 1))
+        rows.append(RawItem(title, _card_field(card, price_selector), 1, _card_details(card, details_selectors)))
     return {
         "source": "url_cluster",
         "item_selector": f'a[href*="/{value}/"]' if kind == "prefix" else "a[href]",
@@ -1397,6 +1523,7 @@ def _find_url_cluster(soup, base_url: Optional[str]) -> Optional[dict]:
         "price_selector": price_selector,
         "next_selector": None,
         "value_is_price": value_is_price,
+        "details_selectors": details_selectors,
         "raw_items": rows,
     }
 
@@ -1445,6 +1572,7 @@ def auto_detect_selectors(html: str, base_url: Optional[str] = None) -> Optional
                     "item_selector": item_selector,
                     "title_selector": title_selector,
                     "price_selector": price_selector,
+                    "details_selectors": _pick_details(cards, title_selector, price_selector),
                     "next_selector": next_selector,
                     "value_is_price": value_is_price,
                 }
@@ -1473,13 +1601,12 @@ def resolve_spec(spec: ExtractionSpec) -> Tuple[ExtractionSpec, Optional[List[Ra
         if _looks_blocked(html):                        # a verification page: do not try again, say so
             raise DemoRunError(403, FIREWALL_MESSAGE)
     else:
-        raise DemoRunError(
-            422, "Could not find a repeating list of items on that page. Try a category or search-results page "
-                 "that shows many products or entries at once.")
+        raise DemoRunError(422, NO_LIST_MESSAGE)
     completed = replace(
         spec, item_selector=found["item_selector"], title_selector=found["title_selector"],
         price_selector=found["price_selector"], next_selector=found.get("next_selector"),
-        value_is_price=found["value_is_price"], enable_js=enable_js, source=found["source"])
+        value_is_price=found["value_is_price"], enable_js=enable_js, source=found["source"],
+        details_selectors=tuple(found.get("details_selectors") or ()))
     return completed, found.get("raw_items")
 
 
@@ -1490,12 +1617,27 @@ _NUMBER = re.compile(r"\d(?:[\d.,\s\u00a0\u202f]*\d)?")
 _CURRENCY_SYMBOLS = {"$": "USD", "£": "GBP", "€": "EUR", "¥": "JPY", "₹": "INR", "₦": "NGN"}
 _CURRENCY_CODE = re.compile(r"(?<![A-Za-z])([A-Za-z]{3})(?![A-Za-z])")
 _CODE_ALIASES = {"KSH": "KES"}
+_KNOWN_CODES = ("KES", "KSH", "UGX", "TZS", "NGN", "ZAR", "RWF", "ETB", "GHS", "EGP", "USD", "GBP", "EUR", "JPY",
+                "INR", "CAD", "AUD", "CHF", "AED", "CNY")
+_KNOWN_CODE_RE = re.compile(r"(?<![A-Za-z])(" + "|".join(_KNOWN_CODES) + r")(?![A-Za-z])", re.IGNORECASE)
+# "1.995M", "450K", "1.5 million": the letter or word that follows the number
+_MULTIPLIER_RE = re.compile(r"^\s?(?:(million|mln|mil|mn|thousand|billion|bn)\b|([KkMmBb])(?![A-Za-z]))",
+                            re.IGNORECASE)
+_MULTIPLIERS = {"k": 1_000, "thousand": 1_000, "m": 1_000_000, "million": 1_000_000, "mln": 1_000_000,
+                "mil": 1_000_000, "mn": 1_000_000, "b": 1_000_000_000, "bn": 1_000_000_000,
+                "billion": 1_000_000_000}
+_BARE_SHORTHAND = re.compile(r"\s*\d[\d.,]*\s?[KkMm]\s*")
 
 
 def parse_price(text: str) -> Tuple[Optional[float], Optional[str]]:
     """(amount, currency) from text such as '£1,299.99', '12,50 €' or 'KSh 1,200'. Amount is None if unreadable."""
     text = _WHITESPACE.sub(" ", text or "").strip()
     currency = next((code for symbol, code in _CURRENCY_SYMBOLS.items() if symbol in text), None)
+    if currency is None:
+        known = _KNOWN_CODE_RE.search(text)
+        if known:
+            code = known.group(1).upper()
+            currency = _CODE_ALIASES.get(code, code)
     if currency is None:
         match = _CURRENCY_CODE.search(text)
         if match:
@@ -1513,13 +1655,40 @@ def parse_price(text: str) -> Tuple[Optional[float], Optional[str]]:
         digits = digits.replace(",", ".") if re.fullmatch(r"\d+,\d{1,2}", digits) else digits.replace(",", "")
     elif digits.count(".") > 1:
         digits = digits.replace(".", "")
+    multiplier = 1
+    shorthand = _MULTIPLIER_RE.match(text[number.end():])
+    if shorthand and (currency is not None or _BARE_SHORTHAND.fullmatch(text)):
+        multiplier = _MULTIPLIERS[(shorthand.group(1) or shorthand.group(2)).lower()]
     try:
-        amount = round(float(digits), 2)
-    except ValueError:
+        amount = float(round(Decimal(digits) * multiplier, 2))
+    except (ValueError, ArithmeticError):
         return None, currency
     if not math.isfinite(amount) or amount < 0 or amount > MAX_PRICE:
         return None, currency
     return amount, currency
+
+
+MAX_DETAILS_LENGTH = 140
+_DETAIL_SEPARATOR = " \u00b7 "
+
+
+def clean_details(raw: str, title: str = "", value: str = "") -> str:
+    """The third column: short extra facts (location, size, stock, badge) as one tidy line.
+
+    Parts are separated by a middle dot, repeated parts and anything that merely repeats the title or the
+    price/value are dropped, and the result is cut at a word boundary."""
+    text = _CONTROL.sub(" ", raw or "")
+    seen = {title.lower().strip(), value.lower().strip(), ""}
+    parts: List[str] = []
+    for part in text.split(_DETAIL_SEPARATOR.strip()):
+        part = _WHITESPACE.sub(" ", part).strip(" ,;|-")
+        if part.lower() not in seen:
+            seen.add(part.lower())
+            parts.append(part)
+    line = _DETAIL_SEPARATOR.join(parts)
+    if len(line) > MAX_DETAILS_LENGTH:
+        line = line[:MAX_DETAILS_LENGTH - 1].rsplit(" ", 1)[0].rstrip(" ,;|\u00b7-") + "\u2026"
+    return line
 
 
 @dataclass(frozen=True)
@@ -1531,9 +1700,10 @@ class CleanRecord:
     page: int
     status: str                                     # "valid" or "quarantined"
     reason: str                                     # empty for valid records
+    details: str = ""                               # location, size, stock note or badge, when the card has one
 
     def as_dict(self) -> dict:
-        return {"title": self.title, "price": self.price, "currency": self.currency,
+        return {"title": self.title, "price": self.price, "details": self.details, "currency": self.currency,
                 "price_raw": self.price_raw, "page": self.page, "status": self.status, "reason": self.reason}
 
 
@@ -1547,6 +1717,7 @@ def clean_items(raw_items: List[RawItem], value_is_price: bool = True) -> List[C
     for raw in raw_items:
         title = _WHITESPACE.sub(" ", raw.title or "").strip()[:MAX_TITLE_LENGTH]
         value_raw = _WHITESPACE.sub(" ", raw.price or "").strip()[:60 if value_is_price else MAX_TITLE_LENGTH]
+        details = clean_details(raw.details, title, value_raw)
         if value_is_price:
             price, currency = parse_price(value_raw)
         else:
@@ -1565,9 +1736,9 @@ def clean_items(raw_items: List[RawItem], value_is_price: bool = True) -> List[C
             else:
                 seen.add(identity)
         if reason:
-            records.append(CleanRecord(title, price, currency, value_raw, raw.page, "quarantined", reason))
+            records.append(CleanRecord(title, price, currency, value_raw, raw.page, "quarantined", reason, details))
             continue
-        records.append(CleanRecord(title, price, currency, value_raw, raw.page, "valid", ""))
+        records.append(CleanRecord(title, price, currency, value_raw, raw.page, "valid", "", details))
     return records
 
 
@@ -1582,7 +1753,7 @@ def _csv_safe(value):
 
 def write_exports(run_dir: Path, records: List[CleanRecord], stats: dict, value_is_price: bool = True) -> None:
     """Write results.xlsx, results.csv and results.json into run_dir."""
-    columns = ["status", "title", "price", "currency", "price_raw", "page", "reason"]
+    columns = ["status", "title", "price", "details", "currency", "price_raw", "page", "reason"]
 
     with open(run_dir / EXPORT_FILES["csv"], "w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.writer(handle)
@@ -1604,10 +1775,12 @@ def write_exports(run_dir: Path, records: List[CleanRecord], stats: dict, value_
     valid_sheet.title = "Valid"
     quarantine_sheet = workbook.create_sheet("Quarantined")
     sheets = (
-        (valid_sheet, ["Title", "Price", "Currency", "Raw price" if value_is_price else "Value", "Page"], [r for r in records if r.status == "valid"],
-         lambda r: [r.title, r.price, r.currency, r.price_raw, r.page]),
-        (quarantine_sheet, ["Title", "Raw price" if value_is_price else "Value", "Page", "Reason"], [r for r in records if r.status != "valid"],
-         lambda r: [r.title, r.price_raw, r.page, r.reason]),
+        (valid_sheet, ["Title", "Price", "Details", "Currency", "Raw price" if value_is_price else "Value", "Page"],
+         [r for r in records if r.status == "valid"],
+         lambda r: [r.title, r.price, r.details, r.currency, r.price_raw, r.page]),
+        (quarantine_sheet, ["Title", "Raw price" if value_is_price else "Value", "Details", "Page", "Reason"],
+         [r for r in records if r.status != "valid"],
+         lambda r: [r.title, r.price_raw, r.details, r.page, r.reason]),
     )
     for sheet, headers, rows, shape in sheets:
         sheet.append(headers)
@@ -1620,9 +1793,20 @@ def write_exports(run_dir: Path, records: List[CleanRecord], stats: dict, value_
                 if isinstance(cell.value, str):
                     cell.data_type = "s"            # always text, never a formula
         for index, header in enumerate(headers, start=1):
-            sheet.column_dimensions[chr(64 + index)].width = 60 if header == "Title" else 18
+            sheet.column_dimensions[chr(64 + index)].width = 60 if header == "Title" else 36 if header == "Details" else 18
         sheet.freeze_panes = "A2"
     workbook.save(run_dir / EXPORT_FILES["xlsx"])
+
+
+SOURCE_LABELS = {
+    "preset": "A ready-made example",
+    "json_ld": "Product data the website publishes inside the page",
+    "next_data": "Catalog data built into the page",
+    "auto_dom": "Repeating cards on the page",
+    "auto_table": "Rows of a table on the page",
+    "url_cluster": "Items that link to similar addresses",
+    "manual": "Custom settings",
+}
 
 
 def run_demo_pipeline(spec: ExtractionSpec) -> dict:
@@ -1631,7 +1815,7 @@ def run_demo_pipeline(spec: ExtractionSpec) -> dict:
     spec, ready_items = resolve_spec(spec)
     raw_items = ready_items if ready_items is not None else extract_items(spec)
     if not raw_items:
-        raise DemoRunError(422, "No items were found on that page. Try a page that lists many products or entries.")
+        raise DemoRunError(422, NO_LIST_MESSAGE)
     records = clean_items(raw_items, value_is_price=spec.value_is_price)
     valid = sum(1 for r in records if r.status == "valid")
     stats = {
@@ -1665,9 +1849,17 @@ def run_demo_pipeline(spec: ExtractionSpec) -> dict:
             "title_selector": spec.title_selector,
             "price_selector": spec.price_selector,
             "next_selector": spec.next_selector,
+            "details_selector": " | ".join(spec.details_selectors),
             "value_is_price": spec.value_is_price,
             "javascript_rendered": spec.enable_js,
             "via_proxy": _proxy_settings() is not None,
+            # Plain-language versions for the dashboard to show as they are:
+            "source_label": SOURCE_LABELS.get(spec.source, SOURCE_LABELS["manual"]),
+            "price_label": "Price" if spec.value_is_price else "Value",
+            "columns": ["Title", "Price" if spec.value_is_price else "Value", "Details"],
+            "summary": (f"Found {valid} item{'s' if valid != 1 else ''} using "
+                        f"{SOURCE_LABELS.get(spec.source, SOURCE_LABELS['manual']).lower()}"
+                        f"{' (after loading the page fully)' if spec.enable_js and spec.source != 'preset' else ''}."),
         },
     }
 
@@ -1681,11 +1873,17 @@ if STATIC_DIR.is_dir():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
+@app.exception_handler(RequestValidationError)
+async def plain_request_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """A request the dashboard could not have sent: answer 400 in plain words (422 is kept for "no list found")."""
+    return JSONResponse({"detail": BAD_REQUEST_MESSAGE}, status_code=400)
+
+
 @app.middleware("http")
 async def protective_headers(request: Request, call_next):
     declared = request.headers.get("content-length", "")
     if declared.isdigit() and int(declared) > MAX_BODY_BYTES:
-        return JSONResponse({"detail": "Request body too large."}, status_code=413)
+        return JSONResponse({"detail": "That request was too large."}, status_code=413)
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
@@ -1700,7 +1898,7 @@ def index() -> HTMLResponse:
         html = TEMPLATE_PATH.read_text(encoding="utf-8")
     except OSError:
         logger.error("Dashboard template not found at %s", TEMPLATE_PATH)
-        raise HTTPException(status_code=500, detail="The dashboard template is missing on this server.")
+        raise HTTPException(status_code=500, detail="The page could not be loaded. Please try again later.")
     return HTMLResponse(html)
 
 
@@ -1728,7 +1926,7 @@ def demo_run(payload: DemoRunRequest, request: Request, response: Response) -> d
         raise HTTPException(status_code=exc.status_code, detail=exc.message, headers=trials)
     except Exception:
         logger.exception("Unexpected failure in a demo run")
-        raise HTTPException(status_code=500, detail="The demo run failed unexpectedly.", headers=trials)
+        raise HTTPException(status_code=500, detail=SOMETHING_WRONG_MESSAGE, headers=trials)
     finally:
         _run_slots.release()
     response.headers[TRIALS_HEADER] = str(trials_remaining)
@@ -1741,9 +1939,9 @@ def demo_run(payload: DemoRunRequest, request: Request, response: Response) -> d
 def download(run_id: str, fmt: str) -> FileResponse:
     run_id = require_run_id(run_id)
     if fmt not in EXPORT_FILES:
-        raise HTTPException(status_code=400, detail="Format must be xlsx, csv or json.")
+        raise HTTPException(status_code=400, detail="Please choose one of the download buttons shown on the page.")
     path = _export_path(run_id, fmt)
     if path is None:
-        raise HTTPException(status_code=404, detail="That run was not found. Results are kept for one hour.")
+        raise HTTPException(status_code=404, detail="That download was not found. Files are kept for one hour.")
     return FileResponse(path, media_type=EXPORT_MEDIA_TYPES[fmt], filename=f"extraction-{run_id[:8]}.{fmt}",
                         headers={"X-Content-Type-Options": "nosniff"})
